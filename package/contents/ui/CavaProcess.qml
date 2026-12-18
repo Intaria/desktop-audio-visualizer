@@ -37,11 +37,14 @@ Item {
     }
 
     function _doStart() {
+        // autosens=0: быстрая нормализация CAVA давала инверсию громкости
+        // (на припеве бары падали) и медленно съедала усиление на всегда
+        // включённом сенсоре. Громкость нормализует медленная АРУ в main.qml
         const config = "[general]\nframerate=60\nbars=" + barCount
-            + "\nautosens=1\n\n[smoothing]\nnoise_reduction=30\n\n"
+            + "\nautosens=0\n\n[smoothing]\nnoise_reduction=30\n\n"
             + "[input]\nmethod=pipewire\n\n[output]\nmethod=raw\n"
             + "raw_target=/dev/stdout\ndata_format=ascii\n"
-            + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";
+            + "ascii_max_range=1000\nchannels=mono\nbit_format=8bit\n";
         const encoded = Qt.btoa(config);
 
         // Одна команда: стоп старого юнита (синхронно) → конфиг → старт CAVA

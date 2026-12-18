@@ -53,9 +53,7 @@ PlasmoidItem {
                 return;
             }
             if (playerMonitor.playing) {
-                // данные без обработки: шумовой пол CAVA в тишине = 0
-                // (замерено), любая пороговая отсечка режет тихую музыку
-                root.barValues = values.slice(root.spectrumOffset);
+                root.barValues = root.agcValues(values.slice(root.spectrumOffset));
             } else {
                 // сессия не играет: данные не рендерятся — бары опущены
                 root.barValues = new Array(root.barCount).fill(0);
@@ -152,6 +150,36 @@ PlasmoidItem {
     readonly property color barColor2: Plasmoid.configuration.barColor2 || "#bb9af7"
     property var randomHues: []
     onBarCountChanged: randomHues = Colors.buildHues(barCount)
+
+    // === Медленная АРУ: громкость прослушивания нормализуется (~20с),
+    // динамика внутри трека (куплет → припев) сохраняется полностью ===
+    property real agcPeak: 0
+    property bool agcInit: false
+    readonly property real agcFloor: 15
+
+    function agcValues(vals) {
+        let peak = 0;
+        for (let i = 0; i < vals.length; i++) {
+            if (vals[i] > peak) {
+                peak = vals[i];
+            }
+        }
+        if (peak > 0) {
+            if (!agcInit) {
+                agcPeak = peak;
+                agcInit = true;
+            } else {
+                agcPeak += (peak - agcPeak) * 0.002;
+            }
+        }
+        const gain = 65 / Math.max(agcPeak, agcFloor);
+        const result = new Array(vals.length);
+        for (let i = 0; i < vals.length; i++) {
+            const v = vals[i] * gain;
+            result[i] = v > 100 ? 100 : v;
+        }
+        return result;
+    }
 
     // === Kwybars smoothing: быстрая атака, плавный спад ===
     property var smoothed: []
