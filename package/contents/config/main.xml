@@ -7,7 +7,7 @@
   <group name="General">
     <entry name="barCount" type="Int">
       <label>Number of bars</label>
-      <default>32</default>
+      <default>50</default>
     </entry>
     <entry name="framerate" type="Int">
       <label>CAVA framerate</label>
@@ -35,15 +35,15 @@
     </entry>
     <entry name="barGap" type="Int">
       <label>Gap between bars in pixels</label>
-      <default>2</default>
+      <default>0</default>
     </entry>
     <entry name="barColor" type="String">
       <label>Bar color</label>
-      <default>#1e90ff</default>
+      <default>#afc6ff</default>
     </entry>
     <entry name="barColor2" type="String">
       <label>Secondary bar color for gradient</label>
-      <default>#00b894</default>
+      <default>#bfc6dc</default>
     </entry>
     <entry name="useGradient" type="Bool">
       <label>Use gradient between barColor and barColor2</label>
@@ -54,5 +54,17 @@
       <default>true</default>
     </entry>
     <entry name="testMode" type="Bool"><default>true</default></entry>
+    <entry name="visualizerStyle" type="String">
+      <label>Visualizer layout: line, mirror, blocks</label>
+      <default>line</default>
+    </entry>
+    <entry name="barCornerRadius" type="Int">
+      <label>Bar corner radius in pixels</label>
+      <default>4</default>
+    </entry>
+    <entry name="segmentLength" type="Int">
+      <label>Block segment length for blocks style</label>
+      <default>14</default>
+    </entry>
   </group>
 </kcfg>

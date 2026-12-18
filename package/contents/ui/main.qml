@@ -29,75 +29,204 @@ PlasmoidItem {
     // === Прозрачный фон ===
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    // === Layout hints для ресайза ===
-    implicitWidth: bars.implicitWidth + Kirigami.Units.smallSpacing
+    // === Layout hints ===
+    implicitWidth: visualizer.implicitWidth + Kirigami.Units.smallSpacing
     implicitHeight: Kirigami.Units.gridUnit * 4
 
-    // === Рендеринг: Rectangle per bar ===
-    // Kwybars dynamics реализованы через Behavior on height:
-    // быстрый подъём (attack) + медленное падение (release)
-    // exponential smoothing = нативная NumberAnimation
-    Row {
-        id: bars
-        anchors.centerIn: parent
-        spacing: Plasmoid.configuration.barGap || 2
+    // === Рендеринг: Rectangle per bar, стиль из настроек ===
+    // Дефолты синхронизированы с Kwybars
+    Loader {
+        id: visualizer
+        anchors.fill: parent
 
-        Repeater {
-            model: Plasmoid.configuration.barCount || 32
+        sourceComponent: {
+            switch (Plasmoid.configuration.visualizerStyle || "line") {
+            case "mirror": return mirrorComponent;
+            case "blocks": return blocksComponent;
+            default: return lineComponent;
+            }
+        }
+    }
 
-            Rectangle {
-                id: bar
-                required property int index
+    // === Стиль: Line (простые бары, Kwybars default) ===
+    Component {
+        id: lineComponent
 
-                width: Plasmoid.configuration.barWidth || 8
-                height: {
-                    const raw = root.barValues[index] || 0;
-                    const v = Math.max(2, (raw / 100) * bars.parent.height * 0.8);
-                    return v * root.fadeFactor;
-                }
+        Row {
+            id: bars
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: Plasmoid.configuration.barGap || 0
 
-                // Kwybars attack/release: быстрый подъём, медленное падение
-                Behavior on height {
-                    NumberAnimation {
-                        duration: {
-                            const target = (root.barValues[bar.index] || 0) / 100
-                                * bars.parent.height * 0.8 * root.fadeFactor;
-                            return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+            Repeater {
+                model: Plasmoid.configuration.barCount || 50
+
+                Rectangle {
+                    id: bar
+                    required property int index
+
+                    width: Plasmoid.configuration.barWidth || 8
+                    radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
+                    height: {
+                        const raw = root.barValues[index] || 0;
+                        return Math.max(2, (raw / 100) * bars.parent.height * 0.8 * root.fadeFactor);
+                    }
+
+                    Behavior on height {
+                        NumberAnimation {
+                            duration: {
+                                const target = (root.barValues[bar.index] || 0) / 100
+                                    * bars.parent.height * 0.8 * root.fadeFactor;
+                                return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                            }
+                            easing.type: Easing.OutCubic
                         }
-                        easing.type: Easing.OutCubic
                     }
-                }
 
-                // Градиент
-                gradient: Gradient {
-                    GradientStop {
-                        position: 0
-                        color: Plasmoid.configuration.barColor || "#1e90ff"
-                    }
-                    GradientStop {
-                        position: 1
-                        color: (Plasmoid.configuration.useGradient ?? true)
-                            ? (Plasmoid.configuration.barColor2 || "#00b894")
-                            : (Plasmoid.configuration.barColor || "#1e90ff")
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Plasmoid.configuration.barColor || "#afc6ff"
+                        }
+                        GradientStop {
+                            position: 1
+                            color: (Plasmoid.configuration.useGradient ?? true)
+                                ? (Plasmoid.configuration.barColor2 || "#bfc6dc")
+                                : (Plasmoid.configuration.barColor || "#afc6ff")
+                        }
                     }
                 }
             }
         }
     }
 
-    // === Тестовая синусоида (заменить на CAVA) ===
+    // === Стиль: Mirror (бары из центра, бас в середине) ===
+    Component {
+        id: mirrorComponent
+
+        Row {
+            id: bars
+            anchors.centerIn: parent
+            spacing: Plasmoid.configuration.barGap || 0
+
+            Repeater {
+                // BassCenter: бас в центре, высокие по краям (Kwybars default)
+                model: {
+                    const count = Plasmoid.configuration.barCount || 50;
+                    const indices = [];
+                    // Переставляем: низкие частоты → центр
+                    for (let i = 0; i < count; i++) {
+                        const half = Math.floor(count / 2);
+                        const offset = Math.floor((i + 1) / 2);
+                        indices.push(i % 2 === 0 ? half - offset : half + offset);
+                    }
+                    return indices;
+                }
+
+                Rectangle {
+                    id: bar
+                    required property int index
+                    required property var modelData
+
+                    width: Plasmoid.configuration.barWidth || 8
+                    radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
+                    height: {
+                        const raw = root.barValues[modelData] || 0;
+                        return Math.max(2, (raw / 100) * bars.parent.height * 0.6 * root.fadeFactor);
+                    }
+
+                    Behavior on height {
+                        NumberAnimation {
+                            duration: {
+                                const target = (root.barValues[bar.modelData] || 0) / 100
+                                    * bars.parent.height * 0.6 * root.fadeFactor;
+                                return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                            }
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Plasmoid.configuration.barColor || "#afc6ff"
+                        }
+                        GradientStop {
+                            position: 1
+                            color: Plasmoid.configuration.barColor2 || "#bfc6dc"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // === Стиль: Blocks (сегментированные бары) ===
+    Component {
+        id: blocksComponent
+
+        Row {
+            id: bars
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: (Plasmoid.configuration.barGap || 0) + 2
+
+            Repeater {
+                model: Plasmoid.configuration.barCount || 50
+
+                Column {
+                    id: blockBar
+                    required property int index
+
+                    spacing: 2
+                    anchors.bottom: parent.bottom
+
+                    Repeater {
+                        model: Math.ceil((parent ? parent.parent ? parent.parent.height * 0.8 : 100 : 100)
+                            / ((Plasmoid.configuration.segmentLength || 14) + 2))
+
+                        Rectangle {
+                            required property int index
+                            width: Plasmoid.configuration.barWidth || 8
+                            height: Plasmoid.configuration.segmentLength || 14
+                            radius: 2
+
+                            readonly property int blockIndex: index
+                            readonly property int totalBlocks: parent ? parent.children.length - 1 : 0
+
+                            // Показываем блок только если bar достаточно высок
+                            visible: {
+                                const raw = root.barValues[blockBar.index] || 0;
+                                const barHeight = (raw / 100) * bars.parent.height * 0.8 * root.fadeFactor;
+                                const blockThreshold = (blockBar.children.length - 1 - blockIndex)
+                                    * ((Plasmoid.configuration.segmentLength || 14) + 2);
+                                return blockThreshold < barHeight;
+                            }
+
+                            color: Plasmoid.configuration.barColor || "#afc6ff"
+                            opacity: 0.85
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // === Тестовая синусоида ===
     Timer {
         id: testTimer
-        interval: 16 // ~60fps
+        interval: 16
         running: Plasmoid.configuration.testMode ?? true
         repeat: true
         onTriggered: {
-            const count = Plasmoid.configuration.barCount || 32;
+            const count = Plasmoid.configuration.barCount || 50;
             const t = Date.now() / 1000;
             const values = [];
             for (let i = 0; i < count; i++) {
-                const freq = 2 + i * 0.3;
-                const amp = 30 + 20 * Math.sin(t * 0.5 + i * 0.1);
+                // Симулируем BassCenter: бас в середине
+                const center = Math.abs(i - count / 2) / (count / 2);
+                const freq = 2 + (1 - center) * 3;
+                const amp = 40 + 30 * (1 - center);
                 values.push(Math.abs(Math.sin(t * freq + i) * amp));
             }
             root.barValues = values;
