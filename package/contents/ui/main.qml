@@ -72,6 +72,8 @@ PlasmoidItem {
         Row {
             id: bars
             anchors.fill: parent
+            anchors.leftMargin: root.barGap
+            anchors.rightMargin: root.barGap
             spacing: root.barGap
 
             Repeater {
@@ -92,7 +94,7 @@ PlasmoidItem {
                         opacity: root.barOpacity
                         height: {
                             const v = root.smoothed[slot.index] || 0;
-                            return Math.max(2, (v / 100) * parent.height * 0.85 * root.fadeFactor);
+                            return Math.max(0, (v / 100) * parent.height * 0.85 * root.fadeFactor);
                         }
 
                         Behavior on height {
@@ -160,7 +162,7 @@ PlasmoidItem {
                         opacity: root.barOpacity
                         height: {
                             const v = root.smoothed[slot.modelData] || 0;
-                            return Math.max(2, (v / 100) * parent.height * 0.6 * root.fadeFactor);
+                            return Math.max(0, (v / 100) * parent.height * 0.6 * root.fadeFactor);
                         }
 
                         Behavior on height {

@@ -8,7 +8,7 @@ import QtQuick
 
 import org.kde.plasma.plasma5support as Plasma5Support
 
-// CAVA через периодический shell: читаем последние данные из FIFO
+// CAVA через фоновый процесс + периодическое чтение из файла
 Item {
     id: cava
 
@@ -17,53 +17,91 @@ Item {
     property var values: []
     property bool idle: true
 
-    // FIFO для данных CAVA
-    readonly property string fifoPath: "/tmp/opencode/cava-fifo-" + barCount
+    readonly property string configPath: "/tmp/opencode/cava-config"
+    readonly property string outputPath: "/tmp/opencode/cava-output"
 
-    // Запуск CAVA в фоне
+    // CAVA конфиг: pipewire input, ASCII output на stdout
+    function writeConfig() {
+        const config = "[general]\n"
+            + "framerate=60\n"
+            + "bars=" + barCount + "\n"
+            + "autosens=1\n\n"
+            + "[input]\n"
+            + "method=pipewire\n\n"
+            + "[output]\n"
+            + "method=raw\n"
+            + "raw_target=/dev/stdout\n"
+            + "data_format=ascii\n"
+            + "ascii_max_range=100\n"
+            + "channels=mono\n"
+            + "bit_format=8bit\n";
+
+        starter.connectedSources = [];
+        starter.connectedSources = ["bash -c 'cat > " + configPath + " << CAVAEOF\n"
+            + config + "CAVAEOF'"];
+    }
+
     function start() {
-        // Создаём FIFO и запускаем CAVA
-        const setup = "mkfifo " + fifoPath + " 2>/dev/null; "
-            + "pkill -f 'cava.*" + fifoPath + "' 2>/dev/null; "
-            + "cava -p /dev/stdin < <(echo '" + cavaConfig + "') > " + fifoPath + " &";
+        stop();
+        writeConfig();
 
-        runner.connectedSources = ["bash -c '" + setup + "'"];
-        pollTimer.start();
-        running = true;
+        // Небольшая задержка — конфиг должен записаться
+        startDelay.restart();
     }
 
     function stop() {
         pollTimer.stop();
-        runner.connectedSources = [];
         reader.connectedSources = [];
-        const kill = "pkill -f 'cava.*" + fifoPath + "' 2>/dev/null; rm -f " + fifoPath;
-        runner.connectedSources = ["bash -c '" + kill + "'"];
-        runner.connectedSources = [];
+        starter.connectedSources = ["bash -c 'pkill -f \"cava.*" + configPath + "\" 2>/dev/null; rm -f " + outputPath + "'"];
+        starter.connectedSources = [];
         running = false;
         values = [];
     }
 
-    readonly property string cavaConfig: "[general]\nframerate=60\nbars=" + barCount
-        + "\nautosens=1\n\n[input]\nmethod=pulse\nsource=default\n\n[output]\n"
-        + "method=raw\ndata_format=ascii\nascii_max_range=100\nchannels=mono\nraw_target=stdout\n"
-
-    // Читаем из FIFO (tail -1 берёт последнюю строку)
+    // Задержка перед запуском CAVA (после записи конфига)
     Timer {
-        id: pollTimer
-        interval: 16
-        repeat: true
+        id: startDelay
+        interval: 100
         onTriggered: {
-            reader.connectedSources = [];
-            reader.connectedSources = ["bash -c 'tail -c 200 " + cava.fifoPath + " 2>/dev/null'"];
+            // Запускаем CAVA в фоне
+            starter.connectedSources = [];
+            starter.connectedSources = ["bash -c 'nohup cava -p " + cava.configPath
+                + " > " + cava.outputPath + " 2>/dev/null &'"];
+            running = true;
+
+            // Начинаем читать
+            cavaStartReadDelay.restart();
         }
     }
 
+    // Ещё одна задержка — CAVA должен успеть начать писать
+    Timer {
+        id: cavaStartReadDelay
+        interval: 300
+        onTriggered: {
+            pollTimer.start();
+        }
+    }
+
+    // Читаем последнюю строку из output файла
+    Timer {
+        id: pollTimer
+        interval: 16 // ~60fps
+        repeat: true
+        onTriggered: {
+            reader.connectedSources = [];
+            reader.connectedSources = ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"];
+        }
+    }
+
+    // DataSource для запуска/остановки команд
     Plasma5Support.DataSource {
-        id: runner
+        id: starter
         engine: "executable"
         interval: 0
     }
 
+    // DataSource для чтения данных
     Plasma5Support.DataSource {
         id: reader
         engine: "executable"
@@ -73,9 +111,9 @@ Item {
             let output = (data["stdout"] || "").trim();
             if (output.length === 0) return;
 
-            // Берём последнюю строку (CAVA может вывести несколько)
+            // Берём последнюю строку
             const lines = output.split("\n");
-            output = lines[lines.length - 1];
+            output = lines[lines.length - 1].trim();
 
             if (output.endsWith(";")) {
                 output = output.slice(0, -1);
@@ -93,5 +131,9 @@ Item {
             cava.values = vals;
             cava.idle = !anyNonZero;
         }
+    }
+
+    Component.onDestruction: {
+        stop();
     }
 }
