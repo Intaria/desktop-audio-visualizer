@@ -8,42 +8,43 @@ import QtQuick
 
 import org.kde.plasma.private.mpris as Mpris
 
-// MPRIS-монитор (модель plasmusic): событийный, без поллинга.
-// Mpris2Model из plasma-workspace подписан на DBus-сигналы
-// (NameOwnerChanged + PropertiesChanged) — строки обновляются мгновенно.
-// Строка 0 — мультиплексер (агрегатор активного плеера), 1..N — плееры.
+// MPRIS-монитор через мультиплексер — агрегатор активного плеера.
+// Чтение статуса по строкам модели гонялось с пересборкой фильтра
+// (invalidateRowsFilter на каждый dataChanged — фликер playing).
+// Статус мультиплексера обновляется только по реальным событиям.
 Item {
     id: player
 
     property bool playing: false
-    property bool alive: false
-
-    // Mpris2SourceModel::ContainerRole — контейнер плеера в строке
-    readonly property int containerRole: Qt.UserRole + 1
 
     Mpris.Mpris2Model {
         id: mprisModel
-        onRowsInserted: player._update()
-        onRowsRemoved: player._update()
-        onDataChanged: player._update()
-        Component.onCompleted: player._update()
     }
 
-    function _update() {
-        const n = mprisModel.rowCount();
-        const newAlive = n > 1;
-        let anyPlaying = false;
-        for (let i = 1; i < n; i++) {
-            const c = mprisModel.data(mprisModel.index(i, 0), containerRole);
-            if (c && c.playbackStatus === Mpris.PlaybackStatus.Playing) {
-                anyPlaying = true;
-                break;
-            }
-        }
-        if (playing !== anyPlaying || alive !== newAlive) {
-            playing = anyPlaying;
-            alive = newAlive;
-            console.log("CAVA: MPRIS playing=" + playing + " alive=" + alive);
+    // играющий плеер есть
+    readonly property bool _playingRaw: mprisModel.currentPlayer
+        && mprisModel.currentPlayer.playbackStatus === Mpris.PlaybackStatus.Playing
+
+    on_PlayingRawChanged: {
+        if (_playingRaw) {
+            playing = true;
+            playingDebounce.stop();
+        } else {
+            playingDebounce.restart();
         }
     }
+
+    // короткие ложные «не играет» не проходят
+    Timer {
+        id: playingDebounce
+        interval: 400
+        onTriggered: if (!player._playingRaw) player.playing = false
+    }
+
+    // источник жив: пауза или игра; Stopped/отсутствие — закрыт
+    readonly property bool alive: mprisModel.currentPlayer
+        && mprisModel.currentPlayer.playbackStatus !== Mpris.PlaybackStatus.Stopped
+
+    onPlayingChanged: console.log("CAVA: MPRIS playing=" + playing)
+    onAliveChanged: console.log("CAVA: MPRIS alive=" + alive)
 }

@@ -18,7 +18,7 @@
       <default>300</default>
     </entry>
     <entry name="visualizerStyle" type="String">
-      <label>Visualizer layout: bars, blocks, line, wave</label>
+      <label>Visualizer layout: bars or blocks</label>
       <default>bars</default>
     </entry>
     <entry name="mirror" type="Bool">

@@ -47,11 +47,9 @@ KCMUtils.SimpleKCM {
             model: [
                 { label: i18n("Бары"), value: "bars" },
                 { label: i18n("Блоки (сегменты)"), value: "blocks" },
-                { label: i18n("Линия (кардио)"), value: "line" },
-                { label: i18n("Волна"), value: "wave" },
             ]
             textRole: "label"
-            currentIndex: ["bars", "blocks", "line", "wave"]
+            currentIndex: ["bars", "blocks"]
                 .indexOf(configPage.cfg_visualizerStyle)
             onActivated: index => {
                 configPage.cfg_visualizerStyle = model[index].value;
@@ -63,7 +61,6 @@ KCMUtils.SimpleKCM {
             id: mirrorBox
             Kirigami.FormData.label: i18n("Зеркалирование:")
             checked: configPage.cfg_mirror
-            enabled: configPage.cfg_visualizerStyle !== "line"
             onToggled: {
                 configPage.cfg_mirror = checked;
                 configPage.configurationChanged();
@@ -78,7 +75,7 @@ KCMUtils.SimpleKCM {
                 { label: i18n("К центру"), value: "toCenter" },
             ]
             textRole: "label"
-            enabled: configPage.cfg_mirror && configPage.cfg_visualizerStyle !== "line"
+            enabled: configPage.cfg_mirror
             currentIndex: ["fromCenter", "toCenter"].indexOf(configPage.cfg_mirrorDirection)
             onActivated: index => {
                 configPage.cfg_mirrorDirection = model[index].value;

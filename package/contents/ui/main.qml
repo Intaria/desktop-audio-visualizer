@@ -123,14 +123,8 @@ PlasmoidItem {
         anchors.fill: parent
         visible: false
 
-        sourceComponent: {
-            switch (root.visualizerStyle) {
-            case "blocks": return blocksComponent;
-            case "line": return lineComponent;
-            case "wave": return waveComponent;
-            default: return barsComponent;
-            }
-        }
+        sourceComponent: root.visualizerStyle === "blocks"
+            ? blocksComponent : barsComponent
     }
 
     // === Общие вычисления ===
@@ -146,12 +140,11 @@ PlasmoidItem {
     readonly property real barOpacity: Math.max(0.1,
         Math.min(1.0, (Plasmoid.configuration.barOpacity ?? 0.8)))
 
-    // === Стиль и зеркалирование (legacy: "mirror" → бары + зеркало) ===
+    // === Стиль и зеркалирование (legacy: "mirror"/"line"/"wave" → бары) ===
     readonly property string styleRaw: Plasmoid.configuration.visualizerStyle || "bars"
-    readonly property string visualizerStyle: styleRaw === "mirror" ? "bars" : styleRaw
+    readonly property string visualizerStyle: styleRaw === "blocks" ? "blocks" : "bars"
     readonly property bool mirror: (Plasmoid.configuration.mirror ?? false) || styleRaw === "mirror"
-    // линия — единый контур, зеркалирование неприменимо
-    readonly property bool mirrorEnabled: mirror && visualizerStyle !== "line"
+    readonly property bool mirrorEnabled: mirror
     readonly property string mirrorDirection: Plasmoid.configuration.mirrorDirection || "fromCenter"
 
     // === Цвета ===
@@ -161,23 +154,6 @@ PlasmoidItem {
     property var randomHues: []
     onBarCountChanged: randomHues = Colors.buildHues(barCount)
 
-    // Градиент canvas по ширине для всех цветовых режимов.
-    // Один путь с одним градиентом вместо посегментных штрихов — быстро.
-    function canvasGradient(ctx, w, count) {
-        if (colorMode === "solid") {
-            return barColor;
-        }
-        const g = ctx.createLinearGradient(0, 0, w, 0);
-        for (let i = 0; i < count; i++) {
-            const t = count > 1 ? i / (count - 1) : 0;
-            const c = colorMode === "gradient"
-                ? Colors.lerp(barColor, barColor2, t)
-                : Colors.colorAt(colorMode, barColor, i, count, randomHues);
-            g.addColorStop(t, c);
-        }
-        return g;
-    }
-
     // === Kwybars smoothing ===
     property var smoothed: []
     function updateSmoothed() {
@@ -186,7 +162,13 @@ PlasmoidItem {
         const alpha = 0.35;
         const result = [];
         for (let i = 0; i < raw.length; i++) {
-            result.push((prev[i] || 0) + ((raw[i] || 0) - (prev[i] || 0)) * alpha);
+            let v = (prev[i] || 0) + ((raw[i] || 0) - (prev[i] || 0)) * alpha;
+            // мёртвая зона: экспоненциальное затухание не достигает нуля —
+            // нижний сегмент блоков светился бы вечно
+            if (v < 0.75) {
+                v = 0;
+            }
+            result.push(v);
         }
         smoothed = result;
     }
@@ -371,163 +353,6 @@ PlasmoidItem {
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-
-    // === Стиль: Line — лестница-кардиограмма (Square-геометрия luisbocanegra) ===
-    Component {
-        id: lineComponent
-
-        Canvas {
-            id: lineCanvas
-            anchors.fill: parent
-
-            Connections {
-                target: root
-                function onSmoothedChanged() { lineCanvas.requestPaint() }
-                function onFadeFactorChanged() { lineCanvas.requestPaint() }
-                function onColorModeChanged() { lineCanvas.requestPaint() }
-                function onBarColorChanged() { lineCanvas.requestPaint() }
-                function onBarColor2Changed() { lineCanvas.requestPaint() }
-                function onRandomHuesChanged() { lineCanvas.requestPaint() }
-                function onBarWidthChanged() { lineCanvas.requestPaint() }
-                function onBarGapChanged() { lineCanvas.requestPaint() }
-                function onBarOpacityChanged() { lineCanvas.requestPaint() }
-            }
-
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const n = root.smoothed.length;
-                if (n < 2) return;
-
-                // тишина — линии нет (нулевые данные не рисуем плоскую линию)
-                let any = false;
-                for (let i = 0; i < n; i++) {
-                    if ((root.smoothed[i] || 0) > 0) {
-                        any = true;
-                        break;
-                    }
-                }
-                if (!any) return;
-
-                const step = root.barWidth + root.barGap;
-                const H = height;
-                const amp = H * 0.85 * root.fadeFactor;
-
-                ctx.lineWidth = root.barWidth;
-                ctx.lineJoin = "miter";
-                ctx.lineCap = "butt";
-                ctx.globalAlpha = root.barOpacity;
-                ctx.strokeStyle = root.canvasGradient(ctx, width, n);
-
-                // лестница: горизонталь на уровне колонки + вертикальный шаг
-                const yAt = i => H - (root.smoothed[i] || 0) / 100 * amp;
-                ctx.beginPath();
-                ctx.moveTo(step / 2, yAt(0));
-                let prevY = yAt(0);
-                for (let i = 1; i < n; i++) {
-                    const x = i * step + step / 2;
-                    const y = yAt(i);
-                    ctx.lineTo(x, prevY);
-                    ctx.lineTo(x, y);
-                    prevY = y;
-                }
-                ctx.stroke();
-            }
-        }
-    }
-
-    // === Стиль: Wave — гладкая волна из редких точек (kwybars: 10-30 точек) ===
-    Component {
-        id: waveComponent
-
-        Canvas {
-            id: waveCanvas
-            anchors.fill: parent
-
-            Connections {
-                target: root
-                function onSmoothedChanged() { waveCanvas.requestPaint() }
-                function onFadeFactorChanged() { waveCanvas.requestPaint() }
-                function onColorModeChanged() { waveCanvas.requestPaint() }
-                function onBarColorChanged() { waveCanvas.requestPaint() }
-                function onBarColor2Changed() { waveCanvas.requestPaint() }
-                function onRandomHuesChanged() { waveCanvas.requestPaint() }
-                function onBarWidthChanged() { waveCanvas.requestPaint() }
-                function onBarOpacityChanged() { waveCanvas.requestPaint() }
-                function onMirrorEnabledChanged() { waveCanvas.requestPaint() }
-                function onMirrorDirectionChanged() { waveCanvas.requestPaint() }
-            }
-
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const n = root.smoothed.length;
-                if (n < 4) return;
-
-                // прореживание с усреднением групп: крупная гладкая волна
-                const target = Math.max(8, Math.floor(width / 60));
-                const stride = Math.max(1, Math.ceil(n / target));
-                const groups = [];
-                let any = false;
-                for (let g = 0; g < n; g += stride) {
-                    let sum = 0;
-                    let cnt = 0;
-                    for (let j = g; j < Math.min(g + stride, n); j++) {
-                        sum += root.smoothed[j] || 0;
-                        cnt++;
-                    }
-                    const v = sum / cnt;
-                    groups.push(v);
-                    if (v > 0) any = true;
-                }
-                if (!any) return;
-
-                const H = height;
-                const half = H * 0.85 / 2 * root.fadeFactor;
-                const m = groups.length;
-                const xw = width / (m - 1);
-
-                // no mirror: огибающая от низа; fromCenter: конверт вокруг центра;
-                // toCenter: кривые от краёв сходятся к центру
-                const pointY = (i, side) => {
-                    const v = groups[i] / 100;
-                    if (!root.mirrorEnabled) {
-                        return H - v * H * 0.85 * root.fadeFactor;
-                    }
-                    if (root.mirrorDirection === "fromCenter") {
-                        return side === 0 ? H / 2 - v * half : H / 2 + v * half;
-                    }
-                    return side === 0 ? v * half : H - v * half;
-                };
-
-                ctx.lineWidth = root.barWidth;
-                ctx.lineJoin = "round";
-                ctx.lineCap = "round";
-                ctx.globalAlpha = root.barOpacity;
-                ctx.strokeStyle = root.canvasGradient(ctx, width, m);
-
-                // гладкая кривая через середины (квадратичные Безье)
-                const sides = root.mirrorEnabled ? [0, 1] : [0];
-                for (const side of sides) {
-                    ctx.beginPath();
-                    ctx.moveTo(0, pointY(0, side));
-                    let prevX = 0;
-                    let prevY = pointY(0, side);
-                    for (let i = 1; i < m; i++) {
-                        const x = i * xw;
-                        const y = pointY(i, side);
-                        const midX = x - xw / 2;
-                        const midY = (prevY + y) / 2;
-                        ctx.quadraticCurveTo(prevX, prevY, midX, midY);
-                        prevX = x;
-                        prevY = y;
-                    }
-                    ctx.lineTo(prevX, prevY);
-                    ctx.stroke();
                 }
             }
         }
