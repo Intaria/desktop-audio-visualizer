@@ -5,55 +5,24 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Window
 
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 
-ContainmentItem {
+PlasmoidItem {
     id: root
 
     // === Данные от CAVA ===
     property var barValues: []
     property real fadeFactor: 1.0
 
-    // === Множитель для fade-анимации ===
+    // === Fade-анимация ===
     Behavior on fadeFactor {
         NumberAnimation {
             duration: Plasmoid.configuration.fadeDuration
             easing.type: Easing.OutCubic
         }
     }
-
-    // === MPRIS-монитор ===
-    property bool mprisActive: false
-    property var mprisNames: []
-
-    Timer {
-        interval: 1000
-        running: true
-        repeat: true
-        onTriggered: {
-            const names = Qt.createQmlObject(
-                'import QtQuick; Item { property var list: [] }', root).list;
-            // MPRIS проверяем через DBus
-            checkMpris();
-        }
-    }
-
-    function checkMpris() {
-        // Запрос через DBus: ListNames → фильтр org.mpris.MediaPlayer2.*
-        // Реализуем через подключение к DBus
-        mprisActive = mprisNames.length > 0;
-    }
-
-    // === CAVA-процесс (через QML Process — нет C++ плагина в v0.1) ===
-    // Используем PlasmaCore.DataSource engine "executable"
-    // Но это legacy. Лучше — минимальный C++ Process.
-    // Для прототипа: запускаем cava напрямую через execute
-
-    // Для прототипа: симулируем данные (замените на CAVA позже)
-    // TODO: подключить cava через процесс
 
     // === Рендеринг ===
     Canvas {
@@ -65,54 +34,49 @@ ContainmentItem {
             const ctx = getContext("2d");
             ctx.reset();
 
-            const count = Plasmoid.configuration.barCount;
-            const barW = Plasmoid.configuration.barWidth;
-            const gap = Plasmoid.configuration.barGap;
+            const count = Plasmoid.configuration.barCount || 32;
+            const barW = Plasmoid.configuration.barWidth || 8;
+            const gap = Plasmoid.configuration.barGap || 2;
             const totalW = count * (barW + gap) - gap;
-            const startX = (width - totalW) / 2;
+            const startX = Math.max(0, (width - totalW) / 2);
 
-            const alignBottom = Plasmoid.configuration.alignBottom;
+            const alignBottom = Plasmoid.configuration.alignBottom ?? true;
 
             for (let i = 0; i < count; i++) {
-                const v = (root.barValues[i] || 0) / 100 * root.fadeFactor;
+                const v = (root.barValues[i] || 0) / 100;
                 const h = Math.max(2, v * height * 0.8);
                 const x = startX + i * (barW + gap);
                 const y = alignBottom ? height - h : (height - h) / 2;
 
-                if (Plasmoid.configuration.useGradient) {
+                if (Plasmoid.configuration.useGradient ?? true) {
                     const grad = ctx.createLinearGradient(x, y, x, y + h);
-                    grad.addColorStop(0, Plasmoid.configuration.barColor);
-                    grad.addColorStop(1, Plasmoid.configuration.barColor2);
+                    grad.addColorStop(0, Plasmoid.configuration.barColor || "#1e90ff");
+                    grad.addColorStop(1, Plasmoid.configuration.barColor2 || "#00b894");
                     ctx.fillStyle = grad;
                 } else {
-                    ctx.fillStyle = Plasmoid.configuration.barColor;
+                    ctx.fillStyle = Plasmoid.configuration.barColor || "#1e90ff";
                 }
 
                 ctx.fillRect(x, y, barW, h);
             }
         }
-
-        // Перерисовка при изменении данных
-        Connections {
-            target: root
-            function onBarValuesChanged() {
-                canvas.requestPaint();
-            }
-            function onFadeFactorChanged() {
-                canvas.requestPaint();
-            }
-        }
     }
 
-    // === Прототип: тестовая синусоида ===
-    // Заменить на CAVA output
+    // Перерисовка при изменении данных
+    onBarValuesChanged: canvas.requestPaint()
+    onFadeFactorChanged: canvas.requestPaint()
+    onWidthChanged: canvas.requestPaint()
+    onHeightChanged: canvas.requestPaint()
+
+    // === Тестовая синусоида (заменить на CAVA) ===
+    // TODO: реальный CAVA-процесс
     Timer {
         id: testTimer
-        interval: 16 // ~60fps
-        running: true
+        interval: 16
+        running: Plasmoid.configuration.testMode ?? true
         repeat: true
         onTriggered: {
-            const count = Plasmoid.configuration.barCount;
+            const count = Plasmoid.configuration.barCount || 32;
             const t = Date.now() / 1000;
             const values = [];
             for (let i = 0; i < count; i++) {

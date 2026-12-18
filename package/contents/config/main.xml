@@ -53,5 +53,6 @@
       <label>Align bars to bottom edge</label>
       <default>true</default>
     </entry>
+    <entry name="testMode" type="Bool"><default>true</default></entry>
   </group>
 </kcfg>
