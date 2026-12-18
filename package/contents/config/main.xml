@@ -5,10 +5,6 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="mprisOnly" type="Bool">
-      <label>Only visualize when MPRIS player is active</label>
-      <default>true</default>
-    </entry>
     <entry name="hideOnFullscreen" type="Bool">
       <label>Hide when a fullscreen window is active</label>
       <default>true</default>

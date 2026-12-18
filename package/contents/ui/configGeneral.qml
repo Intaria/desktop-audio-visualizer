@@ -30,7 +30,6 @@ KCMUtils.SimpleKCM {
     property alias cfg_segmentLength: segmentLengthSpin.value
     property string cfg_barColor: "#7aa2f7"
     property string cfg_barColor2: "#bb9af7"
-    property alias cfg_mprisOnly: mprisBox.checked
     property alias cfg_hideOnFullscreen: fullscreenBox.checked
     property alias cfg_excludedWindowClasses: excludedField.text
 
@@ -220,12 +219,6 @@ KCMUtils.SimpleKCM {
             to: 2000
             stepSize: 50
             onValueModified: configPage.configurationChanged()
-        }
-
-        PlasmaComponents3.CheckBox {
-            id: mprisBox
-            Kirigami.FormData.label: i18n("Только при игре плеера (MPRIS):")
-            onToggled: configPage.configurationChanged()
         }
 
         PlasmaComponents3.CheckBox {

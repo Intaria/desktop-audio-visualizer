@@ -40,15 +40,30 @@ PlasmoidItem {
         excludedClasses: root.excludedClasses
     }
 
+    // Сенсор: CAVA всегда запущен (autosens не сбрасывается),
+    // присутствие звука определяется самими данными
+    CavaProcess {
+        id: cavaProcess
+        barCount: root.barCount + root.spectrumOffset
+
+        onValuesChanged: {
+            if (!(Plasmoid.configuration.testMode ?? true)) {
+                root.barValues = values.slice(root.spectrumOffset);
+            }
+        }
+    }
+
     readonly property var excludedClasses: {
         const raw = Plasmoid.configuration.excludedWindowClasses || "";
         return raw.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
     }
 
-    // Гейт запуска: плеер играет (или MPRIS-фильтр выключен)
-    // И нет fullscreen-окна (или скрытие выключено)
-    readonly property bool shouldRun: (!Plasmoid.configuration.mprisOnly || playerMonitor.playing)
-        && (!Plasmoid.configuration.hideOnFullscreen || !fullscreenMonitor.fullscreenActive)
+    // Гейт рендера (модель plasmusic): звук в данных ИЛИ живой источник
+    // (MPRIS-плеер зарегистрирован — пауза не прячет) И нет fullscreen
+    readonly property bool shouldRun: Plasmoid.configuration.testMode
+        ? true
+        : (cavaProcess.audioPresent || playerMonitor.hasPlayer)
+            && (!Plasmoid.configuration.hideOnFullscreen || !fullscreenMonitor.fullscreenActive)
 
     onShouldRunChanged: {
         if (shouldRun) {
@@ -56,40 +71,29 @@ PlasmoidItem {
             visualizer.visible = true;
             visualizer.opacity = 1;
             fadeFactor = 1;
-            if (!Plasmoid.configuration.testMode) {
+            if (!Plasmoid.configuration.testMode && !cavaProcess.running) {
                 cavaProcess.start();
             }
-        } else if (cavaProcess.running) {
+        } else {
             fadeFactor = 0;
             suppressTimer.restart();
         }
     }
 
-    // CAVA стартовал вне гейта (debounce-гонка) — гасим
-    Connections {
-        target: cavaProcess
-        function onRunningChanged() {
-            if (cavaProcess.running && !root.shouldRun) {
-                root.fadeFactor = 0;
-                suppressTimer.restart();
-            }
-        }
-    }
-
-    // Затухание завершено: прячем и останавливаем CAVA
+    // Затухание завершено: прячем рендер, CAVA-сенсор продолжает работать
     Timer {
         id: suppressTimer
         interval: (Plasmoid.configuration.fadeDuration || 300) + 400
         onTriggered: {
             visualizer.opacity = 0;
             visualizer.visible = false;
-            cavaProcess.stop();
         }
     }
 
     Loader {
         id: visualizer
         anchors.fill: parent
+        visible: false
 
         sourceComponent: {
             switch (root.visualizerStyle) {
@@ -487,25 +491,13 @@ PlasmoidItem {
         }
     }
 
-    // === Источник данных: CAVA или тестовая синусоида ===
-    CavaProcess {
-        id: cavaProcess
-        barCount: root.barCount + root.spectrumOffset
-
-        onValuesChanged: {
-            if (!(Plasmoid.configuration.testMode ?? true)) {
-                root.barValues = values.slice(root.spectrumOffset);
-            }
-        }
-    }
-
-    // Управление CAVA: старт при выключении testMode
+    // Управление CAVA: старт/стоп только через testMode (сенсор всегда жив)
     Connections {
         target: Plasmoid.configuration
         function onTestModeChanged() {
             if (Plasmoid.configuration.testMode) {
                 cavaProcess.stop();
-            } else if (root.shouldRun) {
+            } else {
                 cavaProcess.start();
             }
         }
@@ -521,7 +513,7 @@ PlasmoidItem {
         id: cavaInitialDelay
         interval: 500
         onTriggered: {
-            if (!(Plasmoid.configuration.testMode ?? true) && root.shouldRun) {
+            if (!(Plasmoid.configuration.testMode ?? true)) {
                 cavaProcess.start();
             }
         }
@@ -531,7 +523,7 @@ PlasmoidItem {
         id: cavaResizeDelay
         interval: 300
         onTriggered: {
-            if (!Plasmoid.configuration.testMode && root.shouldRun) {
+            if (!Plasmoid.configuration.testMode) {
                 cavaProcess.start();
             }
         }

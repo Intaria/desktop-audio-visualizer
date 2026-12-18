@@ -8,27 +8,26 @@ import QtQuick
 
 import org.kde.plasma.plasma5support as Plasma5Support
 
-// MPRIS-монитор: любой плеер в состоянии Playing?
-// Поллинг busctl через executable engine — MPRIS-dataengine в Plasma 6 отсутствует
+// MPRIS-монитор: есть ли зарегистрированный плеер (живой источник звука).
+// Присутствие самого звука определяется данными CAVA (audioPresent) —
+// здесь только гистерезис «источник жив»: пауза не прячет виджет,
+// полное закрытие плеера — прячет.
 Item {
     id: player
 
-    property bool playing: false
+    property bool hasPlayer: false
 
     readonly property string scriptPath: "/tmp/opencode/cava-mpris-check.sh"
 
     Component.onCompleted: {
         const script = "#!/bin/bash\n"
-            + "for n in $(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus "
+            + "if busctl --user call org.freedesktop.DBus /org/freedesktop/DBus "
             + "org.freedesktop.DBus ListNames 2>/dev/null | tr -d '\"' | "
-            + "grep -o 'org.mpris.MediaPlayer2[a-zA-Z0-9.]*' | sort -u); do\n"
-            + "    if busctl --user get-property \"$n\" /org/mpris/MediaPlayer2 "
-            + "org.mpris.MediaPlayer2.Player PlaybackStatus 2>/dev/null | grep -q Playing; then\n"
-            + "        echo 1\n"
-            + "        exit 0\n"
-            + "    fi\n"
-            + "done\n"
-            + "echo 0\n";
+            + "grep -q 'org.mpris.MediaPlayer2'; then\n"
+            + "    echo 1\n"
+            + "else\n"
+            + "    echo 0\n"
+            + "fi\n";
         writer.connectedSources = ["bash -c 'echo " + Qt.btoa(script)
             + " | base64 -d > " + scriptPath + "'"];
         firstPoll.restart();
@@ -60,10 +59,10 @@ Item {
 
         onNewData: (sourceName, data) => {
             poller.disconnectSource(sourceName);
-            const wasPlaying = player.playing;
-            player.playing = (data["stdout"] || "").trim() === "1";
-            if (player.playing !== wasPlaying) {
-                console.log("CAVA: MPRIS playing=" + player.playing);
+            const was = player.hasPlayer;
+            player.hasPlayer = (data["stdout"] || "").trim() === "1";
+            if (player.hasPlayer !== was) {
+                console.log("CAVA: MPRIS player " + (player.hasPlayer ? "registered" : "gone"));
             }
             pollDelay.restart();
         }
