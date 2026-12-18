@@ -29,13 +29,9 @@
       <label>Fade animation duration in ms</label>
       <default>300</default>
     </entry>
-    <entry name="barWidth" type="Int">
-      <label>Bar width in pixels</label>
-      <default>8</default>
-    </entry>
     <entry name="barGap" type="Int">
       <label>Gap between bars in pixels</label>
-      <default>0</default>
+      <default>2</default>
     </entry>
     <entry name="barColor" type="String">
       <label>Bar color</label>

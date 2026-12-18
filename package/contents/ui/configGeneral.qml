@@ -18,8 +18,7 @@ KCMUtils.SimpleKCM {
     signal configurationChanged
 
     property alias cfg_barCount: barCountSpin.value
-    property alias cfg_barWidth: barWidthSpin.value
-    property alias cfg_barGap: barGapSpin.value
+        property alias cfg_barGap: barGapSpin.value
     property alias cfg_barCornerRadius: cornerRadiusSpin.value
     property alias cfg_fadeDuration: fadeDurationSpin.value
     property alias cfg_mprisOnly: mprisOnlyBox.checked
@@ -63,14 +62,6 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Количество баров:")
             from: 8
             to: 128
-            onValueModified: configPage.configurationChanged()
-        }
-
-        PlasmaComponents3.SpinBox {
-            id: barWidthSpin
-            Kirigami.FormData.label: i18n("Ширина бара (px):")
-            from: 2
-            to: 32
             onValueModified: configPage.configurationChanged()
         }
 

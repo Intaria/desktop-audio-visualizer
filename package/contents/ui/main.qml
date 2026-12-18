@@ -29,12 +29,11 @@ PlasmoidItem {
     // === Прозрачный фон ===
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    // === Layout hints ===
-    implicitWidth: visualizer.implicitWidth + Kirigami.Units.smallSpacing
-    implicitHeight: Kirigami.Units.gridUnit * 4
+    // === Layout: виджет занимает всю доступную область ===
+    implicitWidth: Kirigami.Units.gridUnit * 8
+    implicitHeight: Kirigami.Units.gridUnit * 3
 
-    // === Рендеринг: Rectangle per bar, стиль из настроек ===
-    // Дефолты синхронизированы с Kwybars
+    // === Рендеринг ===
     Loader {
         id: visualizer
         anchors.fill: parent
@@ -48,51 +47,62 @@ PlasmoidItem {
         }
     }
 
-    // === Стиль: Line (простые бары, Kwybars default) ===
+    // === Стиль: Line — бары заполняют всю ширину ===
     Component {
         id: lineComponent
 
-        Row {
-            id: bars
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Plasmoid.configuration.barGap || 0
+        Item {
+            id: barsContainer
 
-            Repeater {
-                model: Plasmoid.configuration.barCount || 50
+            // Рассчитываем ширину бара от доступного пространства
+            readonly property int count: Plasmoid.configuration.barCount || 50
+            readonly property int gap: Math.max(1, Plasmoid.configuration.barGap || 2)
+            readonly property int calculatedBarWidth: Math.max(2,
+                Math.floor((width - (count - 1) * gap) / count))
 
-                Rectangle {
-                    id: bar
-                    required property int index
+            Row {
+                id: bars
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                spacing: barsContainer.gap
 
-                    width: Plasmoid.configuration.barWidth || 8
-                    radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
-                    height: {
-                        const raw = root.barValues[index] || 0;
-                        return Math.max(2, (raw / 100) * bars.parent.height * 0.8 * root.fadeFactor);
-                    }
+                Repeater {
+                    model: barsContainer.count
 
-                    Behavior on height {
-                        NumberAnimation {
-                            duration: {
-                                const target = (root.barValues[bar.index] || 0) / 100
-                                    * bars.parent.height * 0.8 * root.fadeFactor;
-                                return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                    Rectangle {
+                        id: bar
+                        required property int index
+
+                        width: barsContainer.calculatedBarWidth
+                        radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
+                        height: {
+                            const raw = root.barValues[index] || 0;
+                            return Math.max(2, (raw / 100) * barsContainer.height * 0.8 * root.fadeFactor);
+                        }
+
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: {
+                                    const target = (root.barValues[bar.index] || 0) / 100
+                                        * barsContainer.height * 0.8 * root.fadeFactor;
+                                    return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                                }
+                                easing.type: Easing.OutCubic
                             }
-                            easing.type: Easing.OutCubic
                         }
-                    }
 
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Plasmoid.configuration.barColor || "#afc6ff"
-                        }
-                        GradientStop {
-                            position: 1
-                            color: (Plasmoid.configuration.useGradient ?? true)
-                                ? (Plasmoid.configuration.barColor2 || "#bfc6dc")
-                                : (Plasmoid.configuration.barColor || "#afc6ff")
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0
+                                color: Plasmoid.configuration.barColor || "#afc6ff"
+                            }
+                            GradientStop {
+                                position: 1
+                                color: (Plasmoid.configuration.useGradient ?? true)
+                                    ? (Plasmoid.configuration.barColor2 || "#bfc6dc")
+                                    : (Plasmoid.configuration.barColor || "#afc6ff")
+                            }
                         }
                     }
                 }
@@ -100,60 +110,68 @@ PlasmoidItem {
         }
     }
 
-    // === Стиль: Mirror (бары из центра, бас в середине) ===
+    // === Стиль: Mirror — бары из центра, заполняют всю ширину ===
     Component {
         id: mirrorComponent
 
-        Row {
-            id: bars
-            anchors.centerIn: parent
-            spacing: Plasmoid.configuration.barGap || 0
+        Item {
+            id: barsContainer
 
-            Repeater {
-                // BassCenter: бас в центре, высокие по краям (Kwybars default)
-                model: {
-                    const count = Plasmoid.configuration.barCount || 50;
-                    const indices = [];
-                    // Переставляем: низкие частоты → центр
-                    for (let i = 0; i < count; i++) {
+            readonly property int count: Plasmoid.configuration.barCount || 50
+            readonly property int gap: Math.max(1, Plasmoid.configuration.barGap || 2)
+            readonly property int calculatedBarWidth: Math.max(2,
+                Math.floor((width - (count - 1) * gap) / count))
+
+            Row {
+                id: bars
+                anchors.centerIn: parent
+                spacing: barsContainer.gap
+
+                Repeater {
+                    // BassCenter: бас в центре, высокие по краям
+                    model: {
+                        const count = barsContainer.count;
+                        const indices = [];
                         const half = Math.floor(count / 2);
-                        const offset = Math.floor((i + 1) / 2);
-                        indices.push(i % 2 === 0 ? half - offset : half + offset);
-                    }
-                    return indices;
-                }
-
-                Rectangle {
-                    id: bar
-                    required property int index
-                    required property var modelData
-
-                    width: Plasmoid.configuration.barWidth || 8
-                    radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
-                    height: {
-                        const raw = root.barValues[modelData] || 0;
-                        return Math.max(2, (raw / 100) * bars.parent.height * 0.6 * root.fadeFactor);
+                        for (let i = 0; i < count; i++) {
+                            const offset = Math.floor((i + 1) / 2);
+                            indices.push(i % 2 === 0 ? half - offset : half + offset);
+                        }
+                        return indices;
                     }
 
-                    Behavior on height {
-                        NumberAnimation {
-                            duration: {
-                                const target = (root.barValues[bar.modelData] || 0) / 100
-                                    * bars.parent.height * 0.6 * root.fadeFactor;
-                                return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                    Rectangle {
+                        id: bar
+                        required property int index
+                        required property var modelData
+
+                        width: barsContainer.calculatedBarWidth
+                        radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
+                        height: {
+                            const raw = root.barValues[modelData] || 0;
+                            return Math.max(2, (raw / 100) * barsContainer.height * 0.6 * root.fadeFactor);
+                        }
+
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: {
+                                    const target = (root.barValues[bar.modelData] || 0) / 100
+                                        * barsContainer.height * 0.6 * root.fadeFactor;
+                                    return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                                }
+                                easing.type: Easing.OutCubic
                             }
-                            easing.type: Easing.OutCubic
                         }
-                    }
 
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Plasmoid.configuration.barColor || "#afc6ff"
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0
+                                color: Plasmoid.configuration.barColor || "#afc6ff"
+                            }
+                            GradientStop {
+                                position: 1
+                                color: Plasmoid.configuration.barColor2 || "#bfc6dc"
                         }
-                        GradientStop {
-                            position: 1
-                            color: Plasmoid.configuration.barColor2 || "#bfc6dc"
                         }
                     }
                 }
@@ -161,50 +179,60 @@ PlasmoidItem {
         }
     }
 
-    // === Стиль: Blocks (сегментированные бары) ===
+    // === Стиль: Blocks — сегментированные бары, заполняют всю ширину ===
     Component {
         id: blocksComponent
 
-        Row {
-            id: bars
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: (Plasmoid.configuration.barGap || 0) + 2
+        Item {
+            id: barsContainer
 
-            Repeater {
-                model: Plasmoid.configuration.barCount || 50
+            readonly property int count: Plasmoid.configuration.barCount || 50
+            readonly property int gap: Math.max(1, Plasmoid.configuration.barGap || 2)
+            readonly property int calculatedBarWidth: Math.max(2,
+                Math.floor((width - (count - 1) * gap) / count))
+            readonly property int segmentLen: Plasmoid.configuration.segmentLength || 14
+            readonly property int segmentGap: 2
+            readonly property int maxSegments: Math.max(1,
+                Math.floor(height * 0.8 / (segmentLen + segmentGap)))
 
-                Column {
-                    id: blockBar
-                    required property int index
+            Row {
+                id: bars
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                spacing: barsContainer.gap
 
-                    spacing: 2
-                    anchors.bottom: parent.bottom
+                Repeater {
+                    model: barsContainer.count
 
-                    Repeater {
-                        model: Math.ceil((parent ? parent.parent ? parent.parent.height * 0.8 : 100 : 100)
-                            / ((Plasmoid.configuration.segmentLength || 14) + 2))
+                    Column {
+                        id: blockBar
+                        required property int index
 
-                        Rectangle {
-                            required property int index
-                            width: Plasmoid.configuration.barWidth || 8
-                            height: Plasmoid.configuration.segmentLength || 14
-                            radius: 2
+                        spacing: barsContainer.segmentGap
+                        anchors.bottom: parent.bottom
 
-                            readonly property int blockIndex: index
-                            readonly property int totalBlocks: parent ? parent.children.length - 1 : 0
+                        Repeater {
+                            model: barsContainer.maxSegments
 
-                            // Показываем блок только если bar достаточно высок
-                            visible: {
-                                const raw = root.barValues[blockBar.index] || 0;
-                                const barHeight = (raw / 100) * bars.parent.height * 0.8 * root.fadeFactor;
-                                const blockThreshold = (blockBar.children.length - 1 - blockIndex)
-                                    * ((Plasmoid.configuration.segmentLength || 14) + 2);
-                                return blockThreshold < barHeight;
+                            Rectangle {
+                                required property int index
+                                width: barsContainer.calculatedBarWidth
+                                height: barsContainer.segmentLen
+                                radius: 2
+
+                                // Показываем блок только если бар достаточно высок
+                                visible: {
+                                    const raw = root.barValues[blockBar.index] || 0;
+                                    const barHeight = (raw / 100) * barsContainer.height * 0.8 * root.fadeFactor;
+                                    const blockPos = (barsContainer.maxSegments - 1 - index)
+                                        * (barsContainer.segmentLen + barsContainer.segmentGap);
+                                    return blockPos < barHeight;
+                                }
+
+                                color: Plasmoid.configuration.barColor || "#afc6ff"
+                                opacity: 0.85
                             }
-
-                            color: Plasmoid.configuration.barColor || "#afc6ff"
-                            opacity: 0.85
                         }
                     }
                 }
@@ -223,7 +251,6 @@ PlasmoidItem {
             const t = Date.now() / 1000;
             const values = [];
             for (let i = 0; i < count; i++) {
-                // Симулируем BassCenter: бас в середине
                 const center = Math.abs(i - count / 2) / (count / 2);
                 const freq = 2 + (1 - center) * 3;
                 const amp = 40 + 30 * (1 - center);
