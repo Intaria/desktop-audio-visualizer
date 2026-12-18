@@ -5,12 +5,8 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="hideOnFullscreen" type="Bool">
-      <label>Hide when a fullscreen window is active</label>
-      <default>true</default>
-    </entry>
-    <entry name="excludedWindowClasses" type="String">
-      <label>Window classes that do not trigger fullscreen hiding (comma-separated)</label>
+    <entry name="suppressMaximizedClasses" type="String">
+      <label>Maximized (windowed-mode) active windows that suppress the visualizer (comma-separated)</label>
       <default></default>
     </entry>
     <entry name="fadeDuration" type="Int">

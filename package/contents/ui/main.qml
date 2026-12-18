@@ -37,7 +37,7 @@ PlasmoidItem {
 
     FullscreenMonitor {
         id: fullscreenMonitor
-        excludedClasses: root.excludedClasses
+        suppressMaximizedClasses: root.suppressMaximizedClasses
     }
 
     // Сенсор: CAVA всегда запущен (autosens не сбрасывается),
@@ -62,8 +62,9 @@ PlasmoidItem {
         }
     }
 
-    readonly property var excludedClasses: {
-        const raw = Plasmoid.configuration.excludedWindowClasses || "";
+    // Классы развёрнутых (оконный режим) окон, глушащих визуализатор
+    readonly property var suppressMaximizedClasses: {
+        const raw = Plasmoid.configuration.suppressMaximizedClasses || "";
         return raw.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
     }
 
@@ -88,8 +89,7 @@ PlasmoidItem {
     }
 
     readonly property bool shouldRun: Plasmoid.configuration.testMode
-        || (sourceShown && (!Plasmoid.configuration.hideOnFullscreen
-            || !fullscreenMonitor.fullscreenActive))
+        || (sourceShown && !fullscreenMonitor.suppressed)
 
     onShouldRunChanged: {
         if (shouldRun) {

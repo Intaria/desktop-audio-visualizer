@@ -34,8 +34,7 @@ KCMUtils.SimpleKCM {
     property alias cfg_segmentLength: segmentLengthSpin.value
     property string cfg_barColor: "#7aa2f7"
     property string cfg_barColor2: "#bb9af7"
-    property alias cfg_hideOnFullscreen: fullscreenBox.checked
-    property alias cfg_excludedWindowClasses: excludedField.text
+    property alias cfg_suppressMaximizedClasses: suppressedField.text
 
     Kirigami.FormLayout {
         anchors.fill: parent
@@ -299,17 +298,10 @@ KCMUtils.SimpleKCM {
             onValueModified: configPage.configurationChanged()
         }
 
-        PlasmaComponents3.CheckBox {
-            id: fullscreenBox
-            Kirigami.FormData.label: i18n("Скрывать в fullscreen:")
-            onToggled: configPage.configurationChanged()
-        }
-
         PlasmaComponents3.TextField {
-            id: excludedField
-            Kirigami.FormData.label: i18n("Исключения fullscreen:")
-            placeholderText: "mpv, vlc"
-            visible: configPage.cfg_hideOnFullscreen
+            id: suppressedField
+            Kirigami.FormData.label: i18n("Глушить под развёрнутыми:")
+            placeholderText: "firefox, vscodium"
             onTextChanged: configPage.configurationChanged()
         }
 

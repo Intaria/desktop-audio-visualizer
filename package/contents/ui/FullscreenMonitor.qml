@@ -8,14 +8,20 @@ import QtQuick
 
 import org.kde.taskmanager as TaskManager
 
-// Fullscreen-монитор: активное окно в fullscreen?
-// Паттерн из KDE notificationmanager FullscreenTracker:
-// activeTaskChanged + dataChanged → проверка роли IsFullScreen
+// Монитор подавления (паттерн KDE notificationmanager FullscreenTracker):
+// activeTaskChanged + dataChanged → роли активного окна.
+//
+// Два механизма:
+// 1. True-fullscreen окно (IsFullScreen — игнорирует maxpadd, весь экран):
+//    виджет под ним не виден → подавляется всегда.
+// 2. Окно в оконном режиме, развёрнутое (IsMaximized — сжимается maxpadd,
+//    остаются зазоры): виджет чуть виден в зазорах → работает по умолчанию,
+//    но классы из suppressMaximizedClasses глушат его от отвлечения.
 Item {
     id: monitor
 
-    property bool fullscreenActive: false
-    property var excludedClasses: []
+    property bool suppressed: false
+    property var suppressMaximizedClasses: []
 
     TaskManager.TasksModel {
         id: tasksModel
@@ -27,27 +33,31 @@ Item {
         Component.onCompleted: monitor._update()
     }
 
-    onExcludedClassesChanged: _update()
+    onSuppressMaximizedClassesChanged: _update()
 
     function _update() {
         const activeIdx = tasksModel.activeTask;
         if (!activeIdx) {
-            fullscreenActive = false;
+            suppressed = false;
             return;
         }
 
         const isFs = tasksModel.data(activeIdx,
             TaskManager.AbstractTasksModel.IsFullScreen) === true;
+        const isMax = tasksModel.data(activeIdx,
+            TaskManager.AbstractTasksModel.IsMaximized) === true;
         const appId = String(tasksModel.data(activeIdx,
             TaskManager.AbstractTasksModel.AppId) || "").toLowerCase();
         const short = appId.split(".").pop();
-        const excluded = excludedClasses.some(e => e === appId || e === short);
+        const listed = suppressMaximizedClasses
+            .some(e => e === appId || e === short);
 
-        const was = fullscreenActive;
-        fullscreenActive = isFs && !excluded;
-        if (fullscreenActive !== was) {
-            console.log("CAVA: fullscreen=" + fullscreenActive
-                + (isFs ? " (appId=" + appId + ")" : ""));
+        const was = suppressed;
+        suppressed = isFs || (isMax && listed);
+        if (suppressed !== was) {
+            console.log("CAVA: suppressed=" + suppressed
+                + (isFs ? " (fullscreen, appId=" + appId + ")"
+                    : " (maximized, appId=" + appId + ")"));
         }
     }
 }
