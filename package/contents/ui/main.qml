@@ -53,12 +53,11 @@ PlasmoidItem {
                 return;
             }
             if (playerMonitor.playing) {
-                // шум-гейт: остаточный шум CAVA в тишине (autosens поднимает
-                // усиление) отсекается — не должно быть «моргания» и хвостов
-                root.barValues = values.slice(root.spectrumOffset)
-                    .map(v => v <= 5 ? 0 : v);
+                // данные без обработки: шумовой пол CAVA в тишине = 0
+                // (замерено), любая пороговая отсечка режет тихую музыку
+                root.barValues = values.slice(root.spectrumOffset);
             } else {
-                // пауза: данные не рендерятся — бары плавно опускаются
+                // сессия не играет: данные не рендерятся — бары опущены
                 root.barValues = new Array(root.barCount).fill(0);
             }
         }
