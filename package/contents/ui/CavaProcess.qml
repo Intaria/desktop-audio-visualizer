@@ -14,7 +14,6 @@ Item {
     property int barCount: 50
     property bool running: false
     property var values: []
-    property bool idle: true
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
@@ -27,6 +26,7 @@ Item {
 
     function stop() {
         startDebounce.stop();
+        startReaderDelay.stop();
         reader.connectedSources = [];
         runner.connectedSources = ["bash -c 'systemctl --user stop " + unitName
             + " 2>/dev/null; rm -f " + outputPath + "'"];
@@ -43,14 +43,25 @@ Item {
         const encoded = Qt.btoa(config);
 
         // Одна команда: стоп старого юнита (синхронно) → конфиг → старт CAVA
+        // BindsTo: CAVA умирает вместе с plasmashell — нет сирот при краше
+        // Append (>>): после truncate O_APPEND пишет с нуля — файл ограничен
         const cmd = "bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; "
             + "echo " + encoded + " | base64 -d > " + configPath + "; "
-            + "systemd-run --user --unit=" + unitName + " bash -c \"cava -p "
-            + configPath + " > " + outputPath + " 2>/dev/null\"'";
+            + "rm -f " + outputPath + "; "
+            + "systemd-run --user --unit=" + unitName
+            + " --property=BindsTo=plasma-plasmashell.service bash -c \"cava -p "
+            + configPath + " >> " + outputPath + " 2>/dev/null\"'";
         runner.connectedSources = [cmd];
 
         running = true;
         startReaderDelay.restart();
+    }
+
+    // Чтение: последняя строка + ротация файла при превышении лимита
+    function _readerCmd() {
+        return "bash -c 'tail -1 " + outputPath + " 2>/dev/null; "
+            + "[ $(stat -c %s " + outputPath + " 2>/dev/null || echo 0) -le 524288 ] "
+            + "|| truncate -s 0 " + outputPath + "'";
     }
 
     // Debounce: ждём всплеска start()-вызовов (resize + initial overlap)
@@ -65,7 +76,7 @@ Item {
         id: startReaderDelay
         interval: 500
         onTriggered: {
-            reader.connectedSources = ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"];
+            reader.connectedSources = [cava._readerCmd()];
         }
     }
 
@@ -112,15 +123,11 @@ Item {
 
             const parts = output.split(";");
             const vals = [];
-            let anyNonZero = false;
             for (let i = 0; i < parts.length && i < cava.barCount; i++) {
-                const v = parseInt(parts[i], 10) || 0;
-                vals.push(v);
-                if (v > 0) anyNonZero = true;
+                vals.push(parseInt(parts[i], 10) || 0);
             }
 
             cava.values = vals;
-            cava.idle = !anyNonZero;
 
             pollDelay.restart();
         }
@@ -132,7 +139,7 @@ Item {
         interval: 32
         onTriggered: {
             if (cava.running) {
-                reader.connectSource("bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'");
+                reader.connectSource(cava._readerCmd());
             }
         }
     }
