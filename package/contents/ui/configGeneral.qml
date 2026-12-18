@@ -101,12 +101,17 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Цвет:")
             spacing: Kirigami.Units.smallSpacing
 
-            ColorButton {
-                id: colorPicker1
+            Rectangle {
+                width: 48; height: 24; radius: 4
                 color: configPage.cfg_barColor
-                onColorChanged: {
-                    configPage.cfg_barColor = color.toString();
-                    configPage.configurationChanged();
+                border.width: 1; border.color: Kirigami.Theme.textColor
+                MouseArea { anchors.fill: parent; onClicked: colorDialog1.open() }
+                ColorDialog {
+                    id: colorDialog1
+                    onAccepted: {
+                        configPage.cfg_barColor = colorDialog1.color.toString();
+                        configPage.configurationChanged();
+                    }
                 }
             }
 
@@ -115,12 +120,17 @@ KCMUtils.SimpleKCM {
                 opacity: 0.5
             }
 
-            ColorButton {
-                id: colorPicker2
+            Rectangle {
+                width: 48; height: 24; radius: 4
                 color: configPage.cfg_barColor2
-                onColorChanged: {
-                    configPage.cfg_barColor2 = color.toString();
-                    configPage.configurationChanged();
+                border.width: 1; border.color: Kirigami.Theme.textColor
+                MouseArea { anchors.fill: parent; onClicked: colorDialog2.open() }
+                ColorDialog {
+                    id: colorDialog2
+                    onAccepted: {
+                        configPage.cfg_barColor2 = colorDialog2.color.toString();
+                        configPage.configurationChanged();
+                    }
                 }
             }
         }
