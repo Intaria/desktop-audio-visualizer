@@ -8,7 +8,6 @@ import QtQuick
 
 import org.kde.plasma.plasma5support as Plasma5Support
 
-// CAVA через systemd-run (не умирает) + XMLHttpRequest для чтения
 Item {
     id: cava
 
@@ -19,12 +18,9 @@ Item {
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
-    readonly property string unitName: "cava-visualizer-" + barCount
+    readonly property string unitName: "cava-visualizer"
 
-    function _run(cmd) {
-        runner.connectedSources = [];
-        runner.connectedSources = [cmd];
-    }
+    // === Управление CAVA ===
 
     function start() {
         _stopSystemd();
@@ -33,14 +29,15 @@ Item {
     }
 
     function stop() {
-        pollTimer.stop();
+        reader.connectedSources = [];
         _stopSystemd();
         running = false;
         values = [];
     }
 
     function _stopSystemd() {
-        _run("bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; rm -f " + outputPath + "'");
+        runner.connectedSources = [];
+        runner.connectedSources = ["bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; rm -f " + outputPath + "'"];
     }
 
     function _writeConfig() {
@@ -49,53 +46,48 @@ Item {
             + "method=raw\nraw_target=/dev/stdout\ndata_format=ascii\n"
             + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";
         const encoded = Qt.btoa(config);
-        _run("bash -c 'echo " + encoded + " | base64 -d > " + configPath + "'");
+        runner.connectedSources = ["bash -c 'echo " + encoded + " | base64 -d > " + configPath + "'"];
     }
 
     function _startCava() {
-        _run("bash -c 'systemd-run --user --unit=" + unitName
-            + " bash -c \"cava -p " + configPath + " > " + outputPath + " 2>/dev/null\"'");
+        runner.connectedSources = ["bash -c 'systemd-run --user --unit=" + unitName
+            + " bash -c \"cava -p " + configPath + " > " + outputPath + " 2>/dev/null\"'"];
         running = true;
-        readDelay.restart();
+        cavaStartDelay.restart();
     }
 
-    // Задержка: конфиг записан → запускаем CAVA
+    // Задержка перед запуском CAVA (после записи конфига)
     Timer {
         id: startDelay
         interval: 100
         onTriggered: cava._startCava()
     }
 
-    // Задержка: CAVA запущен → начинаем читать
+    // Задержка: CAVA запущен → подключаем reader
     Timer {
-        id: readDelay
+        id: cavaStartDelay
         interval: 500
-        onTriggered: pollTimer.start()
+        onTriggered: {
+            // Подключаем reader — он будет сам опрашивать через onNewData
+            reader.connectedSources = ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"];
+        }
     }
 
-    // Чтение через XMLHttpRequest
-    Timer {
-        id: pollTimer
-        interval: 32
-        repeat: true
-        onTriggered: cava._readFile()
-    }
+    // === Reader: DataSource с auto-reconnect ===
+    // Паттерн: onNewData → disconnect → connect → движок перезапускает команду
+    Plasma5Support.DataSource {
+        id: reader
+        engine: "executable"
+        interval: 0
 
-    function _readFile() {
-        try {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", "file://" + outputPath, false);
-            xhr.send();
+        onNewData: (sourceName, data) => {
+            // Отключаем и сразу подключаем — цикл опроса
+            reader.disconnectSource(sourceName);
+            reader.connectSource(sourceName);
 
-            let output = (xhr.responseText || "").trim();
+            // Парсим данные
+            let output = (data["stdout"] || "").trim();
             if (output.length === 0) return;
-
-            // Только последние 500 байт (файл растёт)
-            if (output.length > 500) {
-                output = output.substring(output.length - 500);
-                const lastNewline = output.lastIndexOf("\n");
-                if (lastNewline > 0) output = output.substring(lastNewline + 1);
-            }
 
             const lines = output.split("\n").filter(l => l.trim().length > 0);
             if (lines.length === 0) return;
@@ -108,20 +100,18 @@ Item {
             const parts = output.split(";");
             const vals = [];
             let anyNonZero = false;
-            for (let i = 0; i < parts.length && i < barCount; i++) {
+            for (let i = 0; i < parts.length && i < cava.barCount; i++) {
                 const v = parseInt(parts[i], 10) || 0;
                 vals.push(v);
                 if (v > 0) anyNonZero = true;
             }
 
-            values = vals;
-            idle = !anyNonZero;
-        } catch (e) {
-            // file:// может быть недоступен
+            cava.values = vals;
+            cava.idle = !anyNonZero;
         }
     }
 
-    // One-shot command runner
+    // One-shot runner для команд запуска/остановки
     Plasma5Support.DataSource {
         id: runner
         engine: "executable"
