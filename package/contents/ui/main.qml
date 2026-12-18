@@ -79,18 +79,21 @@ PlasmoidItem {
                 Repeater {
                     model: container.count
 
-                    // Фиксированный слот высотой с Row — Rectangle прижат к низу
+                    // Фиксированный слот — Rectangle прижат к низу
                     Item {
+                        id: barSlot
+                        required property int index
                         width: container.barW
                         height: parent.height
 
                         Rectangle {
+                            id: bar
                             anchors.bottom: parent.bottom
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: parent.width
                             radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
                             height: {
-                                const v = container.smoothed[index] || 0;
+                                const v = container.smoothed[barSlot.index] || 0;
                                 return Math.max(2, (v / 100) * parent.height * 0.85 * root.fadeFactor);
                             }
 
@@ -98,9 +101,9 @@ PlasmoidItem {
                             Behavior on height {
                                 NumberAnimation {
                                     duration: {
-                                        const target = (container.smoothed[barIndex] || 0) / 100
-                                            * parent.parent.height * 0.85 * root.fadeFactor;
-                                        return height < target ? 50 : 150;
+                                        const target = (container.smoothed[barSlot.index] || 0) / 100
+                                            * parent.height * 0.85 * root.fadeFactor;
+                                        return bar.height < target ? 50 : 150;
                                     }
                                     easing.type: Easing.OutQuad
                                 }
@@ -171,24 +174,27 @@ PlasmoidItem {
                     }
 
                     Item {
+                        id: mirrorSlot
+                        required property var modelData
                         width: container.barW
                         height: parent.height
 
                         Rectangle {
+                            id: mirrorBar
                             anchors.centerIn: parent
                             width: parent.width
                             radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
                             height: {
-                                const v = container.smoothed[modelData] || 0;
+                                const v = container.smoothed[mirrorSlot.modelData] || 0;
                                 return Math.max(2, (v / 100) * parent.height * 0.6 * root.fadeFactor);
                             }
 
                             Behavior on height {
                                 NumberAnimation {
                                     duration: {
-                                        const target = (container.smoothed[modelData] || 0) / 100
-                                            * parent.parent.height * 0.6 * root.fadeFactor;
-                                        return height < target ? 50 : 150;
+                                        const target = (container.smoothed[mirrorSlot.modelData] || 0) / 100
+                                            * parent.height * 0.6 * root.fadeFactor;
+                                        return mirrorBar.height < target ? 50 : 150;
                                     }
                                     easing.type: Easing.OutQuad
                                 }
@@ -251,6 +257,8 @@ PlasmoidItem {
                     model: container.count
 
                     Item {
+                        id: blockSlot
+                        required property int index
                         width: container.barW
                         height: parent.height
 
@@ -264,15 +272,16 @@ PlasmoidItem {
                                 model: container.maxSeg
 
                                 Rectangle {
+                                    id: block
                                     required property int index
                                     width: parent ? parent.width : container.barW
                                     height: container.segLen
                                     radius: 2
 
                                     visible: {
-                                        const v = container.smoothed[parent.parent ? parent.parent.parent ? parent.parent.parent.index : 0 : 0] || 0;
+                                        const v = container.smoothed[blockSlot.index] || 0;
                                         const barHeight = (v / 100) * container.height * 0.85 * root.fadeFactor;
-                                        const blockPos = (container.maxSeg - 1 - index)
+                                        const blockPos = (container.maxSeg - 1 - block.index)
                                             * (container.segLen + container.segGap);
                                         return blockPos < barHeight;
                                     }
