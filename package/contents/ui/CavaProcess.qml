@@ -81,16 +81,20 @@ Item {
         interval: 0
 
         onNewData: (sourceName, data) => {
-            // Отключаем и сразу подключаем — цикл опроса
             reader.disconnectSource(sourceName);
-            reader.connectSource(sourceName);
 
             // Парсим данные
             let output = (data["stdout"] || "").trim();
-            if (output.length === 0) return;
+            if (output.length === 0) {
+                pollDelay.restart();
+                return;
+            }
 
             const lines = output.split("\n").filter(l => l.trim().length > 0);
-            if (lines.length === 0) return;
+            if (lines.length === 0) {
+                pollDelay.restart();
+                return;
+            }
             output = lines[lines.length - 1].trim();
 
             if (output.endsWith(";")) {
@@ -108,6 +112,20 @@ Item {
 
             cava.values = vals;
             cava.idle = !anyNonZero;
+
+            // Reconnect через Timer (не здесь — иначе stack overflow)
+            pollDelay.restart();
+        }
+    }
+
+    // Задержка перед повторным чтением (прерывает рекурсию)
+    Timer {
+        id: pollDelay
+        interval: 32
+        onTriggered: {
+            if (cava.running) {
+                reader.connectSource("bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'");
+            }
         }
     }
 
