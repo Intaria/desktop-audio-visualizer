@@ -275,9 +275,20 @@ PlasmoidItem {
         }
     }
 
+    // Стартуем CAVA с задержкой — ждём пока Plasma назначит реальную ширину
     Component.onCompleted: {
         if (!(Plasmoid.configuration.testMode ?? true)) {
-            cavaProcess.start();
+            cavaInitialDelay.restart();
+        }
+    }
+
+    Timer {
+        id: cavaInitialDelay
+        interval: 500
+        onTriggered: {
+            if (!(Plasmoid.configuration.testMode ?? true)) {
+                cavaProcess.start();
+            }
         }
     }
 
