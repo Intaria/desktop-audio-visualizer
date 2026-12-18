@@ -29,6 +29,63 @@ PlasmoidItem {
     implicitWidth: Kirigami.Units.gridUnit * 8
     implicitHeight: Kirigami.Units.gridUnit * 3
 
+    // === Мониторы активности ===
+    PlayerMonitor {
+        id: playerMonitor
+    }
+
+    FullscreenMonitor {
+        id: fullscreenMonitor
+        excludedClasses: root.excludedClasses
+    }
+
+    readonly property var excludedClasses: {
+        const raw = Plasmoid.configuration.excludedWindowClasses || "";
+        return raw.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
+    }
+
+    // Гейт запуска: плеер играет (или MPRIS-фильтр выключен)
+    // И нет fullscreen-окна (или скрытие выключено)
+    readonly property bool shouldRun: (!Plasmoid.configuration.mprisOnly || playerMonitor.playing)
+        && (!Plasmoid.configuration.hideOnFullscreen || !fullscreenMonitor.fullscreenActive)
+
+    onShouldRunChanged: {
+        if (shouldRun) {
+            suppressTimer.stop();
+            visualizer.visible = true;
+            visualizer.opacity = 1;
+            fadeFactor = 1;
+            if (!Plasmoid.configuration.testMode) {
+                cavaProcess.start();
+            }
+        } else if (cavaProcess.running) {
+            fadeFactor = 0;
+            suppressTimer.restart();
+        }
+    }
+
+    // CAVA стартовал вне гейта (debounce-гонка) — гасим
+    Connections {
+        target: cavaProcess
+        function onRunningChanged() {
+            if (cavaProcess.running && !root.shouldRun) {
+                root.fadeFactor = 0;
+                suppressTimer.restart();
+            }
+        }
+    }
+
+    // Затухание завершено: прячем и останавливаем CAVA
+    Timer {
+        id: suppressTimer
+        interval: (Plasmoid.configuration.fadeDuration || 300) + 400
+        onTriggered: {
+            visualizer.opacity = 0;
+            visualizer.visible = false;
+            cavaProcess.stop();
+        }
+    }
+
     Loader {
         id: visualizer
         anchors.fill: parent
@@ -275,7 +332,7 @@ PlasmoidItem {
         function onTestModeChanged() {
             if (Plasmoid.configuration.testMode) {
                 cavaProcess.stop();
-            } else {
+            } else if (root.shouldRun) {
                 cavaProcess.start();
             }
         }
@@ -291,7 +348,7 @@ PlasmoidItem {
         id: cavaInitialDelay
         interval: 500
         onTriggered: {
-            if (!(Plasmoid.configuration.testMode ?? true)) {
+            if (!(Plasmoid.configuration.testMode ?? true) && root.shouldRun) {
                 cavaProcess.start();
             }
         }
@@ -301,7 +358,7 @@ PlasmoidItem {
         id: cavaResizeDelay
         interval: 300
         onTriggered: {
-            if (!Plasmoid.configuration.testMode) {
+            if (!Plasmoid.configuration.testMode && root.shouldRun) {
                 cavaProcess.start();
             }
         }

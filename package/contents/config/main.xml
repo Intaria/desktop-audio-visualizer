@@ -21,6 +21,10 @@
       <label>Hide when a fullscreen window is active</label>
       <default>true</default>
     </entry>
+    <entry name="excludedWindowClasses" type="String">
+      <label>Window classes that do not trigger fullscreen hiding (comma-separated)</label>
+      <default></default>
+    </entry>
     <entry name="fadeDuration" type="Int">
       <label>Fade animation duration in ms</label>
       <default>300</default>
