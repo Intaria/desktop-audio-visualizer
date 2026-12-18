@@ -13,70 +13,82 @@ import org.kde.plasma.plasmoid
 PlasmoidItem {
     id: root
 
-    // Прозрачный фон — визуализатор без рамки
-    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
-
-    // === Данные от CAVA ===
+    // === Данные от CAVA (сырые значения 0-100) ===
     property var barValues: []
+
+    // === Fade multiplier: 1 = видимый, 0 = скрытый ===
     property real fadeFactor: 1.0
 
-    // === Fade-анимация ===
     Behavior on fadeFactor {
         NumberAnimation {
-            duration: Plasmoid.configuration.fadeDuration
+            duration: Plasmoid.configuration.fadeDuration || 300
             easing.type: Easing.OutCubic
         }
     }
 
-    // === Рендеринг ===
-    Canvas {
-        id: canvas
-        anchors.fill: parent
-        opacity: root.fadeFactor
+    // === Прозрачный фон ===
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.reset();
+    // === Layout hints для ресайза ===
+    implicitWidth: bars.implicitWidth + Kirigami.Units.smallSpacing
+    implicitHeight: Kirigami.Units.gridUnit * 4
 
-            const count = Plasmoid.configuration.barCount || 32;
-            const barW = Plasmoid.configuration.barWidth || 8;
-            const gap = Plasmoid.configuration.barGap || 2;
-            const totalW = count * (barW + gap) - gap;
-            const startX = Math.max(0, (width - totalW) / 2);
+    // === Рендеринг: Rectangle per bar ===
+    // Kwybars dynamics реализованы через Behavior on height:
+    // быстрый подъём (attack) + медленное падение (release)
+    // exponential smoothing = нативная NumberAnimation
+    Row {
+        id: bars
+        anchors.centerIn: parent
+        spacing: Plasmoid.configuration.barGap || 2
 
-            const alignBottom = Plasmoid.configuration.alignBottom ?? true;
+        Repeater {
+            model: Plasmoid.configuration.barCount || 32
 
-            for (let i = 0; i < count; i++) {
-                const v = (root.barValues[i] || 0) / 100;
-                const h = Math.max(2, v * height * 0.8);
-                const x = startX + i * (barW + gap);
-                const y = alignBottom ? height - h : (height - h) / 2;
+            Rectangle {
+                id: bar
+                required property int index
 
-                if (Plasmoid.configuration.useGradient ?? true) {
-                    const grad = ctx.createLinearGradient(x, y, x, y + h);
-                    grad.addColorStop(0, Plasmoid.configuration.barColor || "#1e90ff");
-                    grad.addColorStop(1, Plasmoid.configuration.barColor2 || "#00b894");
-                    ctx.fillStyle = grad;
-                } else {
-                    ctx.fillStyle = Plasmoid.configuration.barColor || "#1e90ff";
+                width: Plasmoid.configuration.barWidth || 8
+                height: {
+                    const raw = root.barValues[index] || 0;
+                    const v = Math.max(2, (raw / 100) * bars.parent.height * 0.8);
+                    return v * root.fadeFactor;
                 }
 
-                ctx.fillRect(x, y, barW, h);
+                // Kwybars attack/release: быстрый подъём, медленное падение
+                Behavior on height {
+                    NumberAnimation {
+                        duration: {
+                            const target = (root.barValues[bar.index] || 0) / 100
+                                * bars.parent.height * 0.8 * root.fadeFactor;
+                            return bar.height < target ? 16 : (Plasmoid.configuration.fadeDuration || 300);
+                        }
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                // Градиент
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: Plasmoid.configuration.barColor || "#1e90ff"
+                    }
+                    GradientStop {
+                        position: 1
+                        color: (Plasmoid.configuration.useGradient ?? true)
+                            ? (Plasmoid.configuration.barColor2 || "#00b894")
+                            : (Plasmoid.configuration.barColor || "#1e90ff")
+                    }
+                }
             }
         }
     }
 
-    // Перерисовка при изменении данных
-    onBarValuesChanged: canvas.requestPaint()
-    onFadeFactorChanged: canvas.requestPaint()
-    onWidthChanged: canvas.requestPaint()
-    onHeightChanged: canvas.requestPaint()
-
     // === Тестовая синусоида (заменить на CAVA) ===
-    // TODO: реальный CAVA-процесс
     Timer {
         id: testTimer
-        interval: 16
+        interval: 16 // ~60fps
         running: Plasmoid.configuration.testMode ?? true
         repeat: true
         onTriggered: {
