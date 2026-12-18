@@ -247,13 +247,30 @@ PlasmoidItem {
     CavaProcess {
         id: cavaProcess
         barCount: root.barCount
-        framerate: 60
-        running: !(Plasmoid.configuration.testMode ?? true)
+        running: false
 
         onValuesChanged: {
-            if (!Plasmoid.configuration.testMode) {
+            if (!(Plasmoid.configuration.testMode ?? true)) {
                 root.barValues = values;
             }
+        }
+    }
+
+    // Управление CAVA: старт при выключении testMode
+    Connections {
+        target: Plasmoid.configuration
+        function onTestModeChanged() {
+            if (Plasmoid.configuration.testMode) {
+                cavaProcess.stop();
+            } else {
+                cavaProcess.start();
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (!(Plasmoid.configuration.testMode ?? true)) {
+            cavaProcess.start();
         }
     }
 
