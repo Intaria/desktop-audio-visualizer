@@ -45,8 +45,8 @@ PlasmoidItem {
     CavaProcess {
         id: cavaProcess
         barCount: root.barCount + root.spectrumOffset
-        // быстрый поллинг, пока данные рендерятся (тишина — медленный)
-        fastPoll: playerMonitor.playing
+        // быстрый поллинг пока данные рендерятся или бары затухают
+        fastPoll: playerMonitor.playing || root.barsDecaying
 
         onValuesChanged: {
             if (Plasmoid.configuration.testMode ?? true) {
@@ -196,6 +196,17 @@ PlasmoidItem {
         if (!Plasmoid.configuration.testMode) {
             cavaResizeDelay.restart();
         }
+    }
+
+    // Бары ещё не опустились — поллинг держим быстрым, чтобы спуск
+    // был плавным (иначе затухание идёт ступенями по 200мс)
+    readonly property bool barsDecaying: {
+        for (let i = 0; i < smoothed.length; i++) {
+            if (smoothed[i] > 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // === Стиль: Bars — колонны от анкера ===
