@@ -41,7 +41,7 @@ Item {
     }
 
     function _writeConfig() {
-        const config = "[general]\nframerate=60\nbars=" + barCount
+        const config = "[general]\nframerate=60\nbars=" + barCount\nlower_cutoff_freq=50
             + "\nautosens=1\n\n[input]\nmethod=pipewire\n\n[output]\n"
             + "method=raw\nraw_target=/dev/stdout\ndata_format=ascii\n"
             + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";

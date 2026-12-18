@@ -65,7 +65,7 @@ PlasmoidItem {
     onBarValuesChanged: updateSmoothed()
     onWidthChanged: {
         updateSmoothed();
-        if (!Plasmoid.configuration.testMode && cavaProcess.running) {
+        if (!Plasmoid.configuration.testMode) {
             cavaResizeDelay.restart();
         }
     }
@@ -296,7 +296,7 @@ PlasmoidItem {
         id: cavaResizeDelay
         interval: 300
         onTriggered: {
-            if (!Plasmoid.configuration.testMode && cavaProcess.running) {
+            if (!Plasmoid.configuration.testMode) {
                 cavaProcess.start();
             }
         }
