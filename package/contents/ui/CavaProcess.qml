@@ -16,6 +16,8 @@ Item {
     property var values: []
     // быстрый поллинг (32мс) пока true — внешний гейт рендера
     property bool fastPoll: false
+    // temporal-сглаживание CAVA (0-100), применяется при старте
+    property int noiseReduction: 30
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
@@ -41,7 +43,8 @@ Item {
         // (на припеве бары падали) и медленно съедала усиление на всегда
         // включённом сенсоре. Громкость нормализует медленная АРУ в main.qml
         const config = "[general]\nframerate=60\nbars=" + barCount
-            + "\nautosens=0\n\n[smoothing]\nnoise_reduction=30\n\n"
+            + "\nautosens=0\n\n[smoothing]\nnoise_reduction="
+            + Math.max(0, Math.min(100, noiseReduction)) + "\n\n"
             + "[input]\nmethod=pipewire\n\n[output]\nmethod=raw\n"
             + "raw_target=/dev/stdout\ndata_format=ascii\n"
             + "ascii_max_range=1000\nchannels=mono\nbit_format=8bit\n";

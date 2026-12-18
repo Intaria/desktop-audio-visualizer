@@ -17,6 +17,22 @@
       <label>Fade animation duration in ms</label>
       <default>300</default>
     </entry>
+    <entry name="attack" type="Double">
+      <label>Attack smoothing factor per update (0.1-0.95)</label>
+      <default>0.6</default>
+    </entry>
+    <entry name="release" type="Double">
+      <label>Release smoothing factor per update (0.05-0.9)</label>
+      <default>0.35</default>
+    </entry>
+    <entry name="peakTarget" type="Int">
+      <label>AGC target for the running peak in percent of bar height (30-95)</label>
+      <default>65</default>
+    </entry>
+    <entry name="noiseReduction" type="Int">
+      <label>CAVA temporal noise reduction (0-100)</label>
+      <default>30</default>
+    </entry>
     <entry name="visualizerStyle" type="String">
       <label>Visualizer layout: bars or blocks</label>
       <default>bars</default>

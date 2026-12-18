@@ -22,6 +22,10 @@ KCMUtils.SimpleKCM {
     property alias cfg_barCornerRadius: cornerRadiusSpin.value
     property alias cfg_barOpacity: opacitySlider.value
     property alias cfg_fadeDuration: fadeDurationSpin.value
+    property alias cfg_attack: attackSlider.value
+    property alias cfg_release: releaseSlider.value
+    property alias cfg_peakTarget: peakTargetSlider.value
+    property alias cfg_noiseReduction: noiseReductionSlider.value
     property string cfg_visualizerStyle: "bars"
     property bool cfg_mirror: false
     property string cfg_mirrorDirection: "fromCenter"
@@ -200,6 +204,83 @@ KCMUtils.SimpleKCM {
 
             PlasmaComponents3.Label {
                 text: Math.round(opacitySlider.value * 100) + "%"
+                opacity: 0.7
+            }
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Динамика")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Атака (подъём):")
+            spacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents3.Slider {
+                id: attackSlider
+                from: 0.1
+                to: 0.95
+                stepSize: 0.05
+                onValueChanged: configPage.configurationChanged()
+            }
+
+            PlasmaComponents3.Label {
+                text: Math.round(attackSlider.value * 100) + "%"
+                opacity: 0.7
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Спад:")
+            spacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents3.Slider {
+                id: releaseSlider
+                from: 0.05
+                to: 0.9
+                stepSize: 0.05
+                onValueChanged: configPage.configurationChanged()
+            }
+
+            PlasmaComponents3.Label {
+                text: Math.round(releaseSlider.value * 100) + "%"
+                opacity: 0.7
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Высота пиков:")
+            spacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents3.Slider {
+                id: peakTargetSlider
+                from: 30
+                to: 95
+                stepSize: 5
+                onValueChanged: configPage.configurationChanged()
+            }
+
+            PlasmaComponents3.Label {
+                text: Math.round(peakTargetSlider.value) + "%"
+                opacity: 0.7
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Сглаживание CAVA:")
+            spacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents3.Slider {
+                id: noiseReductionSlider
+                from: 0
+                to: 100
+                stepSize: 10
+                onValueChanged: configPage.configurationChanged()
+            }
+
+            PlasmaComponents3.Label {
+                text: Math.round(noiseReductionSlider.value)
                 opacity: 0.7
             }
         }

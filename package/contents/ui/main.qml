@@ -47,6 +47,7 @@ PlasmoidItem {
         barCount: root.barCount + root.spectrumOffset
         // быстрый поллинг пока данные рендерятся или бары затухают
         fastPoll: playerMonitor.playing || root.barsDecaying
+        noiseReduction: Plasmoid.configuration.noiseReduction ?? 30
 
         onValuesChanged: {
             if (Plasmoid.configuration.testMode ?? true) {
@@ -156,6 +157,8 @@ PlasmoidItem {
     property real agcPeak: 0
     property bool agcInit: false
     readonly property real agcFloor: 15
+    readonly property int peakTarget: Math.max(30,
+        Math.min(95, Plasmoid.configuration.peakTarget ?? 65))
 
     function agcValues(vals) {
         let peak = 0;
@@ -172,7 +175,7 @@ PlasmoidItem {
                 agcPeak += (peak - agcPeak) * 0.002;
             }
         }
-        const gain = 65 / Math.max(agcPeak, agcFloor);
+        const gain = peakTarget / Math.max(agcPeak, agcFloor);
         const result = new Array(vals.length);
         for (let i = 0; i < vals.length; i++) {
             const v = vals[i] * gain;
@@ -182,17 +185,20 @@ PlasmoidItem {
     }
 
     // === Kwybars smoothing: быстрая атака, плавный спад ===
+    readonly property real attackAlpha: Math.max(0.1,
+        Math.min(0.95, Plasmoid.configuration.attack ?? 0.6))
+    readonly property real releaseAlpha: Math.max(0.05,
+        Math.min(0.9, Plasmoid.configuration.release ?? 0.35))
+
     property var smoothed: []
     function updateSmoothed() {
         const raw = barValues;
         const prev = smoothed;
-        const attack = 0.6;
-        const release = 0.35;
         const result = [];
         for (let i = 0; i < raw.length; i++) {
             const p = prev[i] || 0;
             const r = raw[i] || 0;
-            let v = p + (r - p) * (r > p ? attack : release);
+            let v = p + (r - p) * (r > p ? attackAlpha : releaseAlpha);
             // мёртвая зона: экспоненциальное затухание не достигает нуля —
             // нижний сегмент блоков светился бы вечно
             if (v < 0.75) {
@@ -395,6 +401,12 @@ PlasmoidItem {
             if (Plasmoid.configuration.testMode) {
                 cavaProcess.stop();
             } else {
+                cavaProcess.start();
+            }
+        }
+        // noise_reduction применяется при старте CAVA — рестартуем
+        function onNoiseReductionChanged() {
+            if (!Plasmoid.configuration.testMode) {
                 cavaProcess.start();
             }
         }
