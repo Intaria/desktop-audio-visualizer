@@ -6,7 +6,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.plasmoid
 
 // Запуск CAVA через DataSource engine "executable"
@@ -68,7 +68,7 @@ Item {
         idle = true;
     }
 
-    PlasmaCore.DataSource {
+    Plasma5Support.DataSource {
         id: dataSource
         engine: "executable"
 
