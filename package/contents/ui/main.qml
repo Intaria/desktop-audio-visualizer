@@ -63,7 +63,12 @@ PlasmoidItem {
         smoothed = result;
     }
     onBarValuesChanged: updateSmoothed()
-    onWidthChanged: updateSmoothed()
+    onWidthChanged: {
+        updateSmoothed();
+        if (!Plasmoid.configuration.testMode && cavaProcess.running) {
+            cavaResizeDelay.restart();
+        }
+    }
 
     // === Стиль: Line — бары снизу вверх ===
     Component {
@@ -273,13 +278,6 @@ PlasmoidItem {
     Component.onCompleted: {
         if (!(Plasmoid.configuration.testMode ?? true)) {
             cavaProcess.start();
-        }
-    }
-
-    // При изменении ширины (первичная инициализация) — пересоздаём CAVA
-    onWidthChanged: {
-        if (!Plasmoid.configuration.testMode && cavaProcess.running) {
-            cavaResizeDelay.restart();
         }
     }
 
