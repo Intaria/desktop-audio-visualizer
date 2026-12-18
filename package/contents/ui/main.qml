@@ -9,7 +9,8 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
-import org.kde.plasma.plasmoid
+
+import "code/colors.js" as Colors
 
 PlasmoidItem {
     id: root
@@ -91,10 +92,11 @@ PlasmoidItem {
         anchors.fill: parent
 
         sourceComponent: {
-            switch (Plasmoid.configuration.visualizerStyle || "line") {
-            case "mirror": return mirrorComponent;
+            switch (root.visualizerStyle) {
             case "blocks": return blocksComponent;
-            default: return lineComponent;
+            case "line": return lineComponent;
+            case "wave": return waveComponent;
+            default: return barsComponent;
             }
         }
     }
@@ -109,14 +111,27 @@ PlasmoidItem {
     // CAVA считает barCount + offset баров, QML пропускает мёртвую зону
     readonly property int spectrumOffset: Math.floor(barCount / 20)
 
-
     readonly property real barOpacity: Math.max(0.1,
         Math.min(1.0, (Plasmoid.configuration.barOpacity ?? 0.8)))
+
+    // === Стиль и зеркалирование (legacy: "mirror" → бары + зеркало) ===
+    readonly property string styleRaw: Plasmoid.configuration.visualizerStyle || "bars"
+    readonly property string visualizerStyle: styleRaw === "mirror" ? "bars" : styleRaw
+    readonly property bool mirror: (Plasmoid.configuration.mirror ?? false) || styleRaw === "mirror"
+    // линия — единый контур, зеркалирование неприменимо
+    readonly property bool mirrorEnabled: mirror && visualizerStyle !== "line"
+    readonly property string mirrorDirection: Plasmoid.configuration.mirrorDirection || "fromCenter"
+
+    // === Цвета ===
+    readonly property string colorMode: Plasmoid.configuration.colorMode || "gradient"
+    readonly property color barColor: Plasmoid.configuration.barColor || "#7aa2f7"
+    readonly property color barColor2: Plasmoid.configuration.barColor2 || "#bb9af7"
+    property var randomHues: []
+    onBarCountChanged: randomHues = Colors.buildHues(barCount)
 
     // === Kwybars smoothing ===
     property var smoothed: []
     function updateSmoothed() {
-        
         const raw = barValues;
         const prev = smoothed;
         const alpha = 0.35;
@@ -134,9 +149,9 @@ PlasmoidItem {
         }
     }
 
-    // === Стиль: Line — бары снизу вверх ===
+    // === Стиль: Bars — колонны от анкера ===
     Component {
-        id: lineComponent
+        id: barsComponent
 
         Row {
             id: bars
@@ -154,25 +169,25 @@ PlasmoidItem {
                     width: root.barWidth
                     height: parent.height
 
+                    readonly property real barLen: (root.smoothed[slot.index] || 0) / 100
+                        * slot.height * 0.85 * root.fadeFactor
+                    // высота анкерной части: целиком или половина при toCenter
+                    readonly property real barLenA: !root.mirrorEnabled
+                        || root.mirrorDirection === "fromCenter" ? barLen : barLen / 2
+
                     Rectangle {
-                        id: bar
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        id: barA
                         width: parent.width
                         radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
                         opacity: root.barOpacity
-                        height: {
-                            const v = root.smoothed[slot.index] || 0;
-                            return Math.max(0, (v / 100) * parent.height * 0.85 * root.fadeFactor);
-                        }
+                        height: slot.barLenA
+                        y: !root.mirrorEnabled ? slot.height - height
+                            : root.mirrorDirection === "fromCenter"
+                                ? (slot.height - height) / 2 : 0
 
                         Behavior on height {
                             NumberAnimation {
-                                duration: {
-                                    const target = (root.smoothed[slot.index] || 0) / 100
-                                        * slot.height * 0.85 * root.fadeFactor;
-                                    return bar.height < target ? 50 : 150;
-                                }
+                                duration: barA.height < slot.barLenA ? 50 : 150
                                 easing.type: Easing.OutQuad
                             }
                         }
@@ -180,13 +195,48 @@ PlasmoidItem {
                         gradient: Gradient {
                             GradientStop {
                                 position: 0
-                                color: Plasmoid.configuration.barColor || "#7aa2f7"
+                                color: root.colorMode === "gradient" ? root.barColor
+                                    : Colors.colorAt(root.colorMode, root.barColor,
+                                        slot.index, root.barCount, root.randomHues)
                             }
                             GradientStop {
                                 position: 1
-                                color: (Plasmoid.configuration.useGradient ?? true)
-                                    ? (Plasmoid.configuration.barColor2 || "#bb9af7")
-                                    : (Plasmoid.configuration.barColor || "#7aa2f7")
+                                color: root.colorMode === "gradient" ? root.barColor2
+                                    : Colors.colorAt(root.colorMode, root.barColor,
+                                        slot.index, root.barCount, root.randomHues)
+                            }
+                        }
+                    }
+
+                    // toCenter: нижняя половина — от нижнего края к центру
+                    Rectangle {
+                        id: barB
+                        visible: root.mirrorEnabled && root.mirrorDirection === "toCenter"
+                        width: parent.width
+                        radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
+                        opacity: root.barOpacity
+                        height: visible ? slot.barLen / 2 : 0
+                        y: slot.height - height
+
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: barB.height < slot.barLen / 2 ? 50 : 150
+                                easing.type: Easing.OutQuad
+                            }
+                        }
+
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0
+                                color: root.colorMode === "gradient" ? root.barColor
+                                    : Colors.colorAt(root.colorMode, root.barColor,
+                                        slot.index, root.barCount, root.randomHues)
+                            }
+                            GradientStop {
+                                position: 1
+                                color: root.colorMode === "gradient" ? root.barColor2
+                                    : Colors.colorAt(root.colorMode, root.barColor,
+                                        slot.index, root.barCount, root.randomHues)
                             }
                         }
                     }
@@ -195,73 +245,7 @@ PlasmoidItem {
         }
     }
 
-    // === Стиль: Mirror — бары из центра ===
-    Component {
-        id: mirrorComponent
-
-        Row {
-            id: bars
-            anchors.fill: parent
-            spacing: root.barGap
-
-            Repeater {
-                // BassCenter: бас в центре
-                model: {
-                    const count = root.barCount;
-                    const indices = [];
-                    const half = Math.floor(count / 2);
-                    for (let i = 0; i < count; i++) {
-                        const offset = Math.floor((i + 1) / 2);
-                        indices.push(i % 2 === 0 ? half - offset : half + offset);
-                    }
-                    return indices;
-                }
-
-                Item {
-                    id: slot
-                    required property var modelData
-                    width: root.barWidth
-                    height: parent.height
-
-                    Rectangle {
-                        id: bar
-                        anchors.centerIn: parent
-                        width: parent.width
-                        radius: Math.min(width / 2, Plasmoid.configuration.barCornerRadius || 4)
-                        opacity: root.barOpacity
-                        height: {
-                            const v = root.smoothed[slot.modelData] || 0;
-                            return Math.max(0, (v / 100) * parent.height * 0.6 * root.fadeFactor);
-                        }
-
-                        Behavior on height {
-                            NumberAnimation {
-                                duration: {
-                                    const target = (root.smoothed[slot.modelData] || 0) / 100
-                                        * slot.height * 0.6 * root.fadeFactor;
-                                    return bar.height < target ? 50 : 150;
-                                }
-                                easing.type: Easing.OutQuad
-                            }
-                        }
-
-                        gradient: Gradient {
-                            GradientStop {
-                                position: 0
-                                color: Plasmoid.configuration.barColor || "#7aa2f7"
-                            }
-                            GradientStop {
-                                position: 1
-                                color: Plasmoid.configuration.barColor2 || "#bb9af7"
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // === Стиль: Blocks — сегменты снизу вверх ===
+    // === Стиль: Blocks — сегменты от анкера ===
     Component {
         id: blocksComponent
 
@@ -279,35 +263,224 @@ PlasmoidItem {
                     width: root.barWidth
                     height: parent.height
 
-                    // Сегменты прижаты к низу
+                    readonly property int segLength: Plasmoid.configuration.segmentLength || 14
+                    readonly property int segStep: segLength + 3
+                    readonly property int segCount: Math.max(1, Math.floor(slot.height / segStep))
+                    readonly property real barLen: (root.smoothed[slot.index] || 0) / 100
+                        * slot.height * 0.85 * root.fadeFactor
+
                     Column {
-                        anchors.bottom: parent.bottom
+                        id: column
                         anchors.horizontalCenter: parent.horizontalCenter
+                        y: {
+                            if (!root.mirrorEnabled) return slot.height - height;
+                            if (root.mirrorDirection === "fromCenter") return (slot.height - height) / 2;
+                            return 0;
+                        }
                         spacing: 3
 
                         Repeater {
-                            // Количество сегментов = высота / (длина + gap)
-                            model: Math.max(1, Math.floor(slot.height / ((Plasmoid.configuration.segmentLength || 14) + 3)))
+                            model: slot.segCount
 
                             Rectangle {
                                 id: block
                                 required property int index
                                 width: slot.width
-                                height: Plasmoid.configuration.segmentLength || 14
+                                height: slot.segLength
                                 radius: 2
                                 opacity: root.barOpacity
 
+                                // no mirror: снизу вверх; fromCenter: от центра; toCenter: у краёв
                                 visible: {
-                                    const v = root.smoothed[slot.index] || 0;
-                                    const barHeight = (v / 100) * slot.height * 0.85 * root.fadeFactor;
-                                    const threshold = (parent ? parent.children.length - 1 - block.index : 0)
-                                        * ((Plasmoid.configuration.segmentLength || 14) + 3);
-                                    return threshold < barHeight;
+                                    const step = slot.segStep;
+                                    if (!root.mirrorEnabled) {
+                                        return (slot.segCount - 1 - block.index) * step < slot.barLen;
+                                    }
+                                    if (root.mirrorDirection === "fromCenter") {
+                                        return Math.abs(block.index - (slot.segCount - 1) / 2) * step * 2 < slot.barLen;
+                                    }
+                                    return block.index * step < slot.barLen / 2
+                                        || (slot.segCount - 1 - block.index) * step < slot.barLen / 2;
                                 }
 
-                                color: Plasmoid.configuration.barColor || "#7aa2f7"
+                                color: root.colorMode === "gradient"
+                                    ? Colors.lerp(root.barColor, root.barColor2,
+                                        block.index / Math.max(1, slot.segCount - 1))
+                                    : Colors.colorAt(root.colorMode, root.barColor,
+                                        slot.index, root.barCount, root.randomHues)
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // === Стиль: Line — ломаная кардиомонитора ===
+    Component {
+        id: lineComponent
+
+        Canvas {
+            id: lineCanvas
+            anchors.fill: parent
+
+            Connections {
+                target: root
+                function onSmoothedChanged() { lineCanvas.requestPaint() }
+                function onFadeFactorChanged() { lineCanvas.requestPaint() }
+                function onColorModeChanged() { lineCanvas.requestPaint() }
+                function onBarColorChanged() { lineCanvas.requestPaint() }
+                function onBarColor2Changed() { lineCanvas.requestPaint() }
+                function onRandomHuesChanged() { lineCanvas.requestPaint() }
+                function onBarWidthChanged() { lineCanvas.requestPaint() }
+                function onBarGapChanged() { lineCanvas.requestPaint() }
+                function onBarOpacityChanged() { lineCanvas.requestPaint() }
+            }
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                const n = root.smoothed.length;
+                if (n < 2) return;
+
+                const step = root.barWidth + root.barGap;
+                const H = height;
+                ctx.lineWidth = root.barWidth;
+                ctx.lineJoin = "miter";
+                ctx.lineCap = "butt";
+                ctx.globalAlpha = root.barOpacity;
+
+                const pts = [];
+                for (let i = 0; i < n; i++) {
+                    const v = (root.smoothed[i] || 0) / 100;
+                    pts.push({ x: i * step + step / 2, y: H - v * H * 0.85 * root.fadeFactor });
+                }
+
+                if (root.colorMode === "gradient") {
+                    const g = ctx.createLinearGradient(0, 0, width, 0);
+                    g.addColorStop(0, root.barColor.toString());
+                    g.addColorStop(1, root.barColor2.toString());
+                    ctx.strokeStyle = g;
+                    ctx.beginPath();
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    for (let i = 1; i < n; i++) {
+                        ctx.lineTo(pts[i].x, pts[i].y);
+                    }
+                    ctx.stroke();
+                } else {
+                    for (let i = 0; i < n - 1; i++) {
+                        ctx.strokeStyle = Colors.colorAt(root.colorMode, root.barColor,
+                            i, root.barCount, root.randomHues).toString();
+                        ctx.beginPath();
+                        ctx.moveTo(pts[i].x, pts[i].y);
+                        ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+    }
+
+    // === Стиль: Wave — гладкая волна, при зеркале — конверт из двух кривых ===
+    Component {
+        id: waveComponent
+
+        Canvas {
+            id: waveCanvas
+            anchors.fill: parent
+
+            Connections {
+                target: root
+                function onSmoothedChanged() { waveCanvas.requestPaint() }
+                function onFadeFactorChanged() { waveCanvas.requestPaint() }
+                function onColorModeChanged() { waveCanvas.requestPaint() }
+                function onBarColorChanged() { waveCanvas.requestPaint() }
+                function onBarColor2Changed() { waveCanvas.requestPaint() }
+                function onRandomHuesChanged() { waveCanvas.requestPaint() }
+                function onBarWidthChanged() { waveCanvas.requestPaint() }
+                function onBarGapChanged() { waveCanvas.requestPaint() }
+                function onBarOpacityChanged() { waveCanvas.requestPaint() }
+                function onMirrorEnabledChanged() { waveCanvas.requestPaint() }
+                function onMirrorDirectionChanged() { waveCanvas.requestPaint() }
+            }
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                const n = root.smoothed.length;
+                if (n < 2) return;
+
+                const step = root.barWidth + root.barGap;
+                const H = height;
+                const half = H * 0.85 / 2 * root.fadeFactor;
+                ctx.lineWidth = root.barWidth;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                ctx.globalAlpha = root.barOpacity;
+
+                // no mirror: огибающая от низа; fromCenter: конверт вокруг центра;
+                // toCenter: кривые от краёв сходятся к центру
+                const pointY = (i, side) => {
+                    const v = (root.smoothed[i] || 0) / 100;
+                    if (!root.mirrorEnabled) {
+                        return H - v * H * 0.85 * root.fadeFactor;
+                    }
+                    if (root.mirrorDirection === "fromCenter") {
+                        return side === 0 ? H / 2 - v * half : H / 2 + v * half;
+                    }
+                    return side === 0 ? v * half : H - v * half;
+                };
+
+                const sides = root.mirrorEnabled ? [0, 1] : [0];
+                for (const side of sides) {
+                    const pts = [];
+                    for (let i = 0; i < n; i++) {
+                        pts.push({ x: i * step + step / 2, y: pointY(i, side) });
+                    }
+                    waveCanvas._strokeCurve(ctx, pts);
+                }
+            }
+
+            // Гладкая кривая через середины сегментов (квадратичные Безье).
+            // При градиенте — один путь с горизонтальным градиентом,
+            // иначе — посегментная окраска.
+            function _strokeCurve(ctx, pts) {
+                const n = pts.length;
+                const segmentColor = (i) => Colors.colorAt(root.colorMode, root.barColor,
+                    i, root.barCount, root.randomHues).toString();
+
+                if (root.colorMode === "gradient") {
+                    const g = ctx.createLinearGradient(0, 0, width, 0);
+                    g.addColorStop(0, root.barColor.toString());
+                    g.addColorStop(1, root.barColor2.toString());
+                    ctx.strokeStyle = g;
+                    ctx.beginPath();
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    let prev = pts[0];
+                    for (let i = 1; i < n; i++) {
+                        const p = pts[i];
+                        const midX = (i === n - 1) ? p.x : (prev.x + p.x) / 2;
+                        const midY = (i === n - 1) ? p.y : (prev.y + p.y) / 2;
+                        ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
+                        prev = p;
+                    }
+                    ctx.stroke();
+                } else {
+                    let curX = pts[0].x;
+                    let curY = pts[0].y;
+                    let prev = pts[0];
+                    for (let i = 1; i < n; i++) {
+                        const p = pts[i];
+                        const midX = (i === n - 1) ? p.x : (prev.x + p.x) / 2;
+                        const midY = (i === n - 1) ? p.y : (prev.y + p.y) / 2;
+                        ctx.strokeStyle = segmentColor(i - 1);
+                        ctx.beginPath();
+                        ctx.moveTo(curX, curY);
+                        ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
+                        ctx.stroke();
+                        curX = midX;
+                        curY = midY;
+                        prev = p;
                     }
                 }
             }

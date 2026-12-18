@@ -5,17 +5,9 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="framerate" type="Int">
-      <label>CAVA framerate</label>
-      <default>60</default>
-    </entry>
     <entry name="mprisOnly" type="Bool">
       <label>Only visualize when MPRIS player is active</label>
       <default>true</default>
-    </entry>
-    <entry name="visualizeVoice" type="Bool">
-      <label>Also visualize voice (microphone)</label>
-      <default>false</default>
     </entry>
     <entry name="hideOnFullscreen" type="Bool">
       <label>Hide when a fullscreen window is active</label>
@@ -29,30 +21,41 @@
       <label>Fade animation duration in ms</label>
       <default>300</default>
     </entry>
+    <entry name="visualizerStyle" type="String">
+      <label>Visualizer layout: bars, blocks, line, wave</label>
+      <default>bars</default>
+    </entry>
+    <entry name="mirror" type="Bool">
+      <label>Mirror the visualization (not available for line style)</label>
+      <default>false</default>
+    </entry>
+    <entry name="mirrorDirection" type="String">
+      <label>Mirror direction: fromCenter or toCenter</label>
+      <default>fromCenter</default>
+    </entry>
+    <entry name="colorMode" type="String">
+      <label>Color mode: solid, gradient, rainbow, random</label>
+      <default>gradient</default>
+    </entry>
+    <entry name="barColor" type="String">
+      <label>Primary color</label>
+      <default>#7aa2f7</default>
+    </entry>
+    <entry name="barColor2" type="String">
+      <label>Secondary color for gradient</label>
+      <default>#bb9af7</default>
+    </entry>
+    <entry name="barWidth" type="Int">
+      <label>Bar/stroke width in pixels</label>
+      <default>8</default>
+    </entry>
     <entry name="barGap" type="Int">
       <label>Gap between bars in pixels</label>
       <default>2</default>
     </entry>
-    <entry name="barColor" type="String">
-      <label>Bar color</label>
-      <default>#7aa2f7</default>
-    </entry>
-    <entry name="barColor2" type="String">
-      <label>Secondary bar color for gradient</label>
-      <default>#bb9af7</default>
-    </entry>
-    <entry name="useGradient" type="Bool">
-      <label>Use gradient between barColor and barColor2</label>
-      <default>true</default>
-    </entry>
-    <entry name="alignBottom" type="Bool">
-      <label>Align bars to bottom edge</label>
-      <default>true</default>
-    </entry>
-    <entry name="testMode" type="Bool"><default>true</default></entry>
-    <entry name="visualizerStyle" type="String">
-      <label>Visualizer layout: line, mirror, blocks</label>
-      <default>line</default>
+    <entry name="barOpacity" type="Double">
+      <label>Bar opacity (0.1-1.0)</label>
+      <default>0.8</default>
     </entry>
     <entry name="barCornerRadius" type="Int">
       <label>Bar corner radius in pixels</label>
@@ -62,13 +65,6 @@
       <label>Block segment length for blocks style</label>
       <default>14</default>
     </entry>
-    <entry name="barWidth" type="Int">
-      <label>Bar width in pixels</label>
-      <default>8</default>
-    </entry>
-    <entry name="barOpacity" type="Double">
-      <label>Bar opacity (0.1-1.0)</label>
-      <default>0.8</default>
-    </entry>
+    <entry name="testMode" type="Bool"><default>true</default></entry>
   </group>
 </kcfg>

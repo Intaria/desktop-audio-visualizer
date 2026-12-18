@@ -11,7 +11,6 @@ import QtQuick.Layouts
 import org.kde.kcmutils as KCMUtils
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents3
-import org.kde.plasma.plasmoid
 
 KCMUtils.SimpleKCM {
     id: configPage
@@ -23,8 +22,10 @@ KCMUtils.SimpleKCM {
     property alias cfg_barCornerRadius: cornerRadiusSpin.value
     property alias cfg_barOpacity: opacitySlider.value
     property alias cfg_fadeDuration: fadeDurationSpin.value
-    property alias cfg_useGradient: gradientBox.checked
-    property string cfg_visualizerStyle: "line"
+    property string cfg_visualizerStyle: "bars"
+    property bool cfg_mirror: false
+    property string cfg_mirrorDirection: "fromCenter"
+    property string cfg_colorMode: "gradient"
     property alias cfg_testMode: testModeBox.checked
     property alias cfg_segmentLength: segmentLengthSpin.value
     property string cfg_barColor: "#7aa2f7"
@@ -32,11 +33,6 @@ KCMUtils.SimpleKCM {
     property alias cfg_mprisOnly: mprisBox.checked
     property alias cfg_hideOnFullscreen: fullscreenBox.checked
     property alias cfg_excludedWindowClasses: excludedField.text
-
-    onCfg_visualizerStyleChanged: {
-        styleCombo.currentIndex = ["line", "mirror", "blocks"]
-            .indexOf(cfg_visualizerStyle);
-    }
 
     Kirigami.FormLayout {
         anchors.fill: parent
@@ -50,14 +46,43 @@ KCMUtils.SimpleKCM {
             id: styleCombo
             Kirigami.FormData.label: i18n("Стиль:")
             model: [
-                { label: i18n("Линия (бары)"), value: "line" },
-                { label: i18n("Зеркало (из центра)"), value: "mirror" },
+                { label: i18n("Бары"), value: "bars" },
                 { label: i18n("Блоки (сегменты)"), value: "blocks" },
+                { label: i18n("Линия (кардио)"), value: "line" },
+                { label: i18n("Волна"), value: "wave" },
             ]
             textRole: "label"
-            currentIndex: ["line", "mirror", "blocks"].indexOf(configPage.cfg_visualizerStyle)
+            currentIndex: ["bars", "blocks", "line", "wave"]
+                .indexOf(configPage.cfg_visualizerStyle)
             onActivated: index => {
                 configPage.cfg_visualizerStyle = model[index].value;
+                configPage.configurationChanged();
+            }
+        }
+
+        PlasmaComponents3.CheckBox {
+            id: mirrorBox
+            Kirigami.FormData.label: i18n("Зеркалирование:")
+            checked: configPage.cfg_mirror
+            enabled: configPage.cfg_visualizerStyle !== "line"
+            onToggled: {
+                configPage.cfg_mirror = checked;
+                configPage.configurationChanged();
+            }
+        }
+
+        PlasmaComponents3.ComboBox {
+            id: directionCombo
+            Kirigami.FormData.label: i18n("Направление:")
+            model: [
+                { label: i18n("Из центра"), value: "fromCenter" },
+                { label: i18n("К центру"), value: "toCenter" },
+            ]
+            textRole: "label"
+            enabled: configPage.cfg_mirror && configPage.cfg_visualizerStyle !== "line"
+            currentIndex: ["fromCenter", "toCenter"].indexOf(configPage.cfg_mirrorDirection)
+            onActivated: index => {
+                configPage.cfg_mirrorDirection = model[index].value;
                 configPage.configurationChanged();
             }
         }
@@ -83,6 +108,7 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Скругление (px):")
             from: 0
             to: 16
+            visible: configPage.cfg_visualizerStyle === "bars"
             onValueModified: configPage.configurationChanged()
         }
 
@@ -100,12 +126,34 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Цвета")
         }
 
+        PlasmaComponents3.ComboBox {
+            id: colorModeCombo
+            Kirigami.FormData.label: i18n("Режим:")
+            model: [
+                { label: i18n("Сплошной"), value: "solid" },
+                { label: i18n("Градиент"), value: "gradient" },
+                { label: i18n("Радуга"), value: "rainbow" },
+                { label: i18n("Случайный"), value: "random" },
+            ]
+            textRole: "label"
+            currentIndex: ["solid", "gradient", "rainbow", "random"]
+                .indexOf(configPage.cfg_colorMode)
+            onActivated: index => {
+                configPage.cfg_colorMode = model[index].value;
+                configPage.configurationChanged();
+            }
+        }
+
         RowLayout {
             Kirigami.FormData.label: i18n("Цвет:")
+            visible: configPage.cfg_colorMode === "solid"
+                || configPage.cfg_colorMode === "gradient"
             spacing: Kirigami.Units.smallSpacing
 
             Rectangle {
-                width: 48; height: 24; radius: 4
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 24
+                radius: 4
                 color: configPage.cfg_barColor
                 border.width: 1; border.color: Kirigami.Theme.textColor
                 MouseArea { anchors.fill: parent; onClicked: colorDialog1.open() }
@@ -120,11 +168,15 @@ KCMUtils.SimpleKCM {
 
             PlasmaComponents3.Label {
                 text: "→"
+                visible: configPage.cfg_colorMode === "gradient"
                 opacity: 0.5
             }
 
             Rectangle {
-                width: 48; height: 24; radius: 4
+                visible: configPage.cfg_colorMode === "gradient"
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 24
+                radius: 4
                 color: configPage.cfg_barColor2
                 border.width: 1; border.color: Kirigami.Theme.textColor
                 MouseArea { anchors.fill: parent; onClicked: colorDialog2.open() }
@@ -136,12 +188,6 @@ KCMUtils.SimpleKCM {
                     }
                 }
             }
-        }
-
-        PlasmaComponents3.CheckBox {
-            id: gradientBox
-            Kirigami.FormData.label: i18n("Градиент:")
-            onToggled: configPage.configurationChanged()
         }
 
         RowLayout {
