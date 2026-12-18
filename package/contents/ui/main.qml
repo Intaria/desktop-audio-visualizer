@@ -10,7 +10,7 @@ import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 
-WallpaperItem {
+ContainmentItem {
     id: root
 
     // === Данные от CAVA ===
