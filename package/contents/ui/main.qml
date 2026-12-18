@@ -41,14 +41,25 @@ PlasmoidItem {
     }
 
     // Сенсор: CAVA всегда запущен (autosens не сбрасывается),
-    // присутствие звука определяется самими данными
+    // рендер gated по MPRIS — неиграющий плеер не пропускает данные
     CavaProcess {
         id: cavaProcess
         barCount: root.barCount + root.spectrumOffset
+        // быстрый поллинг, пока данные рендерятся (тишина — медленный)
+        fastPoll: playerMonitor.playing
 
         onValuesChanged: {
-            if (!(Plasmoid.configuration.testMode ?? true)) {
-                root.barValues = values.slice(root.spectrumOffset);
+            if (Plasmoid.configuration.testMode ?? true) {
+                return;
+            }
+            if (playerMonitor.playing) {
+                // шум-гейт: остаточный шум CAVA в тишине (autosens поднимает
+                // усиление) отсекается — не должно быть «моргания» и хвостов
+                root.barValues = values.slice(root.spectrumOffset)
+                    .map(v => v <= 5 ? 0 : v);
+            } else {
+                // пауза: данные не рендерятся — бары плавно опускаются
+                root.barValues = new Array(root.barCount).fill(0);
             }
         }
     }
@@ -149,6 +160,23 @@ PlasmoidItem {
     readonly property color barColor2: Plasmoid.configuration.barColor2 || "#bb9af7"
     property var randomHues: []
     onBarCountChanged: randomHues = Colors.buildHues(barCount)
+
+    // Градиент canvas по ширине для всех цветовых режимов.
+    // Один путь с одним градиентом вместо посегментных штрихов — быстро.
+    function canvasGradient(ctx, w, count) {
+        if (colorMode === "solid") {
+            return barColor;
+        }
+        const g = ctx.createLinearGradient(0, 0, w, 0);
+        for (let i = 0; i < count; i++) {
+            const t = count > 1 ? i / (count - 1) : 0;
+            const c = colorMode === "gradient"
+                ? Colors.lerp(barColor, barColor2, t)
+                : Colors.colorAt(colorMode, barColor, i, count, randomHues);
+            g.addColorStop(t, c);
+        }
+        return g;
+    }
 
     // === Kwybars smoothing ===
     property var smoothed: []
@@ -337,7 +365,7 @@ PlasmoidItem {
         }
     }
 
-    // === Стиль: Line — ломаная кардиомонитора ===
+    // === Стиль: Line — лестница-кардиограмма (Square-геометрия luisbocanegra) ===
     Component {
         id: lineComponent
 
@@ -364,45 +392,44 @@ PlasmoidItem {
                 const n = root.smoothed.length;
                 if (n < 2) return;
 
+                // тишина — линии нет (нулевые данные не рисуем плоскую линию)
+                let any = false;
+                for (let i = 0; i < n; i++) {
+                    if ((root.smoothed[i] || 0) > 0) {
+                        any = true;
+                        break;
+                    }
+                }
+                if (!any) return;
+
                 const step = root.barWidth + root.barGap;
                 const H = height;
+                const amp = H * 0.85 * root.fadeFactor;
+
                 ctx.lineWidth = root.barWidth;
                 ctx.lineJoin = "miter";
                 ctx.lineCap = "butt";
                 ctx.globalAlpha = root.barOpacity;
+                ctx.strokeStyle = root.canvasGradient(ctx, width, n);
 
-                const pts = [];
-                for (let i = 0; i < n; i++) {
-                    const v = (root.smoothed[i] || 0) / 100;
-                    pts.push({ x: i * step + step / 2, y: H - v * H * 0.85 * root.fadeFactor });
+                // лестница: горизонталь на уровне колонки + вертикальный шаг
+                const yAt = i => H - (root.smoothed[i] || 0) / 100 * amp;
+                ctx.beginPath();
+                ctx.moveTo(step / 2, yAt(0));
+                let prevY = yAt(0);
+                for (let i = 1; i < n; i++) {
+                    const x = i * step + step / 2;
+                    const y = yAt(i);
+                    ctx.lineTo(x, prevY);
+                    ctx.lineTo(x, y);
+                    prevY = y;
                 }
-
-                if (root.colorMode === "gradient") {
-                    const g = ctx.createLinearGradient(0, 0, width, 0);
-                    g.addColorStop(0, root.barColor.toString());
-                    g.addColorStop(1, root.barColor2.toString());
-                    ctx.strokeStyle = g;
-                    ctx.beginPath();
-                    ctx.moveTo(pts[0].x, pts[0].y);
-                    for (let i = 1; i < n; i++) {
-                        ctx.lineTo(pts[i].x, pts[i].y);
-                    }
-                    ctx.stroke();
-                } else {
-                    for (let i = 0; i < n - 1; i++) {
-                        ctx.strokeStyle = Colors.colorAt(root.colorMode, root.barColor,
-                            i, root.barCount, root.randomHues).toString();
-                        ctx.beginPath();
-                        ctx.moveTo(pts[i].x, pts[i].y);
-                        ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
-                        ctx.stroke();
-                    }
-                }
+                ctx.stroke();
             }
         }
     }
 
-    // === Стиль: Wave — гладкая волна, при зеркале — конверт из двух кривых ===
+    // === Стиль: Wave — гладкая волна из редких точек (kwybars: 10-30 точек) ===
     Component {
         id: waveComponent
 
@@ -419,7 +446,6 @@ PlasmoidItem {
                 function onBarColor2Changed() { waveCanvas.requestPaint() }
                 function onRandomHuesChanged() { waveCanvas.requestPaint() }
                 function onBarWidthChanged() { waveCanvas.requestPaint() }
-                function onBarGapChanged() { waveCanvas.requestPaint() }
                 function onBarOpacityChanged() { waveCanvas.requestPaint() }
                 function onMirrorEnabledChanged() { waveCanvas.requestPaint() }
                 function onMirrorDirectionChanged() { waveCanvas.requestPaint() }
@@ -429,20 +455,35 @@ PlasmoidItem {
                 const ctx = getContext("2d");
                 ctx.reset();
                 const n = root.smoothed.length;
-                if (n < 2) return;
+                if (n < 4) return;
 
-                const step = root.barWidth + root.barGap;
+                // прореживание с усреднением групп: крупная гладкая волна
+                const target = Math.max(8, Math.floor(width / 60));
+                const stride = Math.max(1, Math.ceil(n / target));
+                const groups = [];
+                let any = false;
+                for (let g = 0; g < n; g += stride) {
+                    let sum = 0;
+                    let cnt = 0;
+                    for (let j = g; j < Math.min(g + stride, n); j++) {
+                        sum += root.smoothed[j] || 0;
+                        cnt++;
+                    }
+                    const v = sum / cnt;
+                    groups.push(v);
+                    if (v > 0) any = true;
+                }
+                if (!any) return;
+
                 const H = height;
                 const half = H * 0.85 / 2 * root.fadeFactor;
-                ctx.lineWidth = root.barWidth;
-                ctx.lineJoin = "round";
-                ctx.lineCap = "round";
-                ctx.globalAlpha = root.barOpacity;
+                const m = groups.length;
+                const xw = width / (m - 1);
 
                 // no mirror: огибающая от низа; fromCenter: конверт вокруг центра;
                 // toCenter: кривые от краёв сходятся к центру
                 const pointY = (i, side) => {
-                    const v = (root.smoothed[i] || 0) / 100;
+                    const v = groups[i] / 100;
                     if (!root.mirrorEnabled) {
                         return H - v * H * 0.85 * root.fadeFactor;
                     }
@@ -452,57 +493,30 @@ PlasmoidItem {
                     return side === 0 ? v * half : H - v * half;
                 };
 
+                ctx.lineWidth = root.barWidth;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                ctx.globalAlpha = root.barOpacity;
+                ctx.strokeStyle = root.canvasGradient(ctx, width, m);
+
+                // гладкая кривая через середины (квадратичные Безье)
                 const sides = root.mirrorEnabled ? [0, 1] : [0];
                 for (const side of sides) {
-                    const pts = [];
-                    for (let i = 0; i < n; i++) {
-                        pts.push({ x: i * step + step / 2, y: pointY(i, side) });
-                    }
-                    waveCanvas._strokeCurve(ctx, pts);
-                }
-            }
-
-            // Гладкая кривая через середины сегментов (квадратичные Безье).
-            // При градиенте — один путь с горизонтальным градиентом,
-            // иначе — посегментная окраска.
-            function _strokeCurve(ctx, pts) {
-                const n = pts.length;
-                const segmentColor = (i) => Colors.colorAt(root.colorMode, root.barColor,
-                    i, root.barCount, root.randomHues).toString();
-
-                if (root.colorMode === "gradient") {
-                    const g = ctx.createLinearGradient(0, 0, width, 0);
-                    g.addColorStop(0, root.barColor.toString());
-                    g.addColorStop(1, root.barColor2.toString());
-                    ctx.strokeStyle = g;
                     ctx.beginPath();
-                    ctx.moveTo(pts[0].x, pts[0].y);
-                    let prev = pts[0];
-                    for (let i = 1; i < n; i++) {
-                        const p = pts[i];
-                        const midX = (i === n - 1) ? p.x : (prev.x + p.x) / 2;
-                        const midY = (i === n - 1) ? p.y : (prev.y + p.y) / 2;
-                        ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
-                        prev = p;
+                    ctx.moveTo(0, pointY(0, side));
+                    let prevX = 0;
+                    let prevY = pointY(0, side);
+                    for (let i = 1; i < m; i++) {
+                        const x = i * xw;
+                        const y = pointY(i, side);
+                        const midX = x - xw / 2;
+                        const midY = (prevY + y) / 2;
+                        ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+                        prevX = x;
+                        prevY = y;
                     }
+                    ctx.lineTo(prevX, prevY);
                     ctx.stroke();
-                } else {
-                    let curX = pts[0].x;
-                    let curY = pts[0].y;
-                    let prev = pts[0];
-                    for (let i = 1; i < n; i++) {
-                        const p = pts[i];
-                        const midX = (i === n - 1) ? p.x : (prev.x + p.x) / 2;
-                        const midY = (i === n - 1) ? p.y : (prev.y + p.y) / 2;
-                        ctx.strokeStyle = segmentColor(i - 1);
-                        ctx.beginPath();
-                        ctx.moveTo(curX, curY);
-                        ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
-                        ctx.stroke();
-                        curX = midX;
-                        curY = midY;
-                        prev = p;
-                    }
                 }
             }
         }

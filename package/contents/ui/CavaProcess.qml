@@ -14,7 +14,8 @@ Item {
     property int barCount: 50
     property bool running: false
     property var values: []
-    property bool audioPresent: false
+    // быстрый поллинг (32мс) пока true — внешний гейт рендера
+    property bool fastPoll: false
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
@@ -33,7 +34,6 @@ Item {
             + " 2>/dev/null; rm -f " + outputPath + "'"];
         running = false;
         values = [];
-        audioPresent = false;
     }
 
     function _doStart() {
@@ -130,17 +130,16 @@ Item {
             }
 
             cava.values = vals;
-            cava.audioPresent = vals.some(v => v > 2);
 
             pollDelay.restart();
         }
     }
 
     // Reconnect через Timer (не внутри onNewData — иначе stack overflow).
-    // Адаптивно: звук есть — 32мс, тишина — 200мс (детект пробуждения)
+    // Адаптивно: рендер активен — 32мс, иначе — 200мс
     Timer {
         id: pollDelay
-        interval: cava.audioPresent ? 32 : 200
+        interval: cava.fastPoll ? 32 : 200
         onTriggered: {
             if (cava.running) {
                 reader.connectSource(cava._readerCmd());
