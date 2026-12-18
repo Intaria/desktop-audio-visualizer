@@ -58,12 +58,29 @@ PlasmoidItem {
         return raw.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
     }
 
-    // Гейт рендера (модель plasmusic): звук в данных ИЛИ живой источник
-    // (MPRIS-плеер зарегистрирован — пауза не прячет) И нет fullscreen
+    // === Гейт видимости (модель plasmusic) ===
+    // Пробуждение: плеер заиграл (MPRIS Playing).
+    // Засыпание: источник полностью закрыт (MPRIS-имя исчезло).
+    // Системные звуки и аудио без MPRIS гейт не открывают.
+    property bool sourceShown: false
+
+    function updateSourceGate() {
+        if (playerMonitor.playing) {
+            sourceShown = true;
+        } else if (!playerMonitor.alive) {
+            sourceShown = false;
+        }
+    }
+
+    Connections {
+        target: playerMonitor
+        function onPlayingChanged() { root.updateSourceGate() }
+        function onAliveChanged() { root.updateSourceGate() }
+    }
+
     readonly property bool shouldRun: Plasmoid.configuration.testMode
-        ? true
-        : (cavaProcess.audioPresent || playerMonitor.hasPlayer)
-            && (!Plasmoid.configuration.hideOnFullscreen || !fullscreenMonitor.fullscreenActive)
+        || (sourceShown && (!Plasmoid.configuration.hideOnFullscreen
+            || !fullscreenMonitor.fullscreenActive))
 
     onShouldRunChanged: {
         if (shouldRun) {
