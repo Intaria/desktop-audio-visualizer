@@ -9,6 +9,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
+import org.kde.plasma.plasmoid
 
 PlasmoidItem {
     id: root
@@ -44,7 +45,7 @@ PlasmoidItem {
     // === Общие вычисления ===
     readonly property int barWidth: Math.max(2, Plasmoid.configuration.barWidth || 8)
     readonly property int barGap: Math.max(0, Plasmoid.configuration.barGap ?? 2)
-    readonly property int barCount: Math.max(1,
+    readonly property int barCount: Math.max(4,
         Math.floor(width / (barWidth + barGap)))
     readonly property real barOpacity: Math.max(0.1,
         Math.min(1.0, (Plasmoid.configuration.barOpacity ?? 0.8)))
@@ -242,7 +243,21 @@ PlasmoidItem {
         }
     }
 
-    // === Тестовая синусоида ===
+    // === Источник данных: CAVA или тестовая синусоида ===
+    CavaProcess {
+        id: cavaProcess
+        barCount: root.barCount
+        framerate: 60
+        running: !(Plasmoid.configuration.testMode ?? true)
+
+        onValuesChanged: {
+            if (!Plasmoid.configuration.testMode) {
+                root.barValues = values;
+            }
+        }
+    }
+
+    // Тестовая синусоида (для разработки без CAVA)
     Timer {
         id: testTimer
         interval: 16
