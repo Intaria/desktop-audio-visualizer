@@ -48,18 +48,19 @@ PlasmoidItem {
     readonly property int barCount: Math.max(4,
         Math.floor(width / (barWidth + barGap)))
 
-    // Сдвиг спектра: пропускаем мёртвые суб-бас бары CAVA
-    // CAVA пишет N баров, первые ~9 всегда нулевые (20-50Гц)
-    // Этот сдвиг компенсируется — визуализатор показывает только живой диапазон
-    readonly property int spectrumOffset: 9
+    // Сдвиг спектра: суб-бас (20-60Гц) не имеет контента в музыке —
+    // CAVA считает barCount + offset баров, QML пропускает мёртвую зону
+    readonly property int spectrumOffset: Math.floor(barCount / 20)
+
+
     readonly property real barOpacity: Math.max(0.1,
         Math.min(1.0, (Plasmoid.configuration.barOpacity ?? 0.8)))
 
     // === Kwybars smoothing ===
     property var smoothed: []
     function updateSmoothed() {
-        // Сдвигаем: пропускаем spectrumOffset мёртвых баров
-        const raw = barValues.slice(spectrumOffset);
+        
+        const raw = barValues;
         const prev = smoothed;
         const alpha = 0.35;
         const result = [];
@@ -259,13 +260,11 @@ PlasmoidItem {
     // === Источник данных: CAVA или тестовая синусоида ===
     CavaProcess {
         id: cavaProcess
-        // CAVA пишет barCount + spectrumOffset (для сдвига спектра)
         barCount: root.barCount + root.spectrumOffset
-        running: false
 
         onValuesChanged: {
             if (!(Plasmoid.configuration.testMode ?? true)) {
-                root.barValues = values;
+                root.barValues = values.slice(root.spectrumOffset);
             }
         }
     }
@@ -282,7 +281,6 @@ PlasmoidItem {
         }
     }
 
-    // Стартуем CAVA с задержкой — ждём пока Plasma назначит реальную ширину
     Component.onCompleted: {
         if (!(Plasmoid.configuration.testMode ?? true)) {
             cavaInitialDelay.restart();

@@ -20,62 +20,71 @@ Item {
     readonly property string outputPath: "/tmp/opencode/cava-output"
     readonly property string unitName: "cava-visualizer"
 
-    // === Управление CAVA ===
-
+    // Debounce: серия вызовов start() схлопывается в один запуск
     function start() {
-        _stopSystemd();
-        _writeConfig();
-        startDelay.restart();
+        startDebounce.restart();
     }
 
     function stop() {
+        startDebounce.stop();
         reader.connectedSources = [];
-        _stopSystemd();
+        runner.connectedSources = ["bash -c 'systemctl --user stop " + unitName
+            + " 2>/dev/null; rm -f " + outputPath + "'"];
         running = false;
         values = [];
     }
 
-    function _stopSystemd() {
-        runner.connectedSources = [];
-        runner.connectedSources = ["bash -c 'systemctl --user stop cava-visualizer* 2>/dev/null; pkill -f \"cava.*cava-config\" 2>/dev/null; rm -f " + outputPath + "'"];
-    }
-
-    function _writeConfig() {
+    function _doStart() {
         const config = "[general]\nframerate=60\nbars=" + barCount
-            + "\nlower_cutoff_freq=50"
-            + "\nautosens=1\n\n[input]\nmethod=pipewire\n\n[output]\n"
-            + "method=raw\nraw_target=/dev/stdout\ndata_format=ascii\n"
+            + "\nautosens=1\n\n[smoothing]\nmonstercat=2.5\nnoise_reduction=30\n\n"
+            + "[input]\nmethod=pipewire\n\n[output]\nmethod=raw\n"
+            + "raw_target=/dev/stdout\ndata_format=ascii\n"
             + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";
         const encoded = Qt.btoa(config);
-        runner.connectedSources = ["bash -c 'echo " + encoded + " | base64 -d > " + configPath + "'"];
-    }
 
-    function _startCava() {
-        runner.connectedSources = ["bash -c 'systemd-run --user --unit=" + unitName
-            + " bash -c \"cava -p " + configPath + " > " + outputPath + " 2>/dev/null\"'"];
+        // Одна команда: стоп старого юнита (синхронно) → конфиг → старт CAVA
+        const cmd = "bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; "
+            + "echo " + encoded + " | base64 -d > " + configPath + "; "
+            + "systemd-run --user --unit=" + unitName + " bash -c \"cava -p "
+            + configPath + " > " + outputPath + " 2>/dev/null\"'";
+        runner.connectedSources = [cmd];
+
         running = true;
-        cavaStartDelay.restart();
+        startReaderDelay.restart();
     }
 
-    // Задержка перед запуском CAVA (после записи конфига)
+    // Debounce: ждём всплеска start()-вызовов (resize + initial overlap)
     Timer {
-        id: startDelay
-        interval: 100
-        onTriggered: cava._startCava()
+        id: startDebounce
+        interval: 400
+        onTriggered: cava._doStart()
     }
 
     // Задержка: CAVA запущен → подключаем reader
     Timer {
-        id: cavaStartDelay
+        id: startReaderDelay
         interval: 500
         onTriggered: {
-            // Подключаем reader — он будет сам опрашивать через onNewData
             reader.connectedSources = ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"];
         }
     }
 
-    // === Reader: DataSource с auto-reconnect ===
-    // Паттерн: onNewData → disconnect → connect → движок перезапускает команду
+    // Выполнитель команд: systemd-run для CAVA
+    Plasma5Support.DataSource {
+        id: runner
+        engine: "executable"
+        interval: 0
+
+        onNewData: (sourceName, data) => {
+            const code = data["exit code"] ?? 0;
+            if (code !== 0) {
+                console.log("CAVA: launch failed, exit=" + code);
+            }
+            runner.disconnectSource(sourceName);
+        }
+    }
+
+    // Reader: DataSource с reconnect через Timer
     Plasma5Support.DataSource {
         id: reader
         engine: "executable"
@@ -84,7 +93,6 @@ Item {
         onNewData: (sourceName, data) => {
             reader.disconnectSource(sourceName);
 
-            // Парсим данные
             let output = (data["stdout"] || "").trim();
             if (output.length === 0) {
                 pollDelay.restart();
@@ -114,12 +122,11 @@ Item {
             cava.values = vals;
             cava.idle = !anyNonZero;
 
-            // Reconnect через Timer (не здесь — иначе stack overflow)
             pollDelay.restart();
         }
     }
 
-    // Задержка перед повторным чтением (прерывает рекурсию)
+    // Reconnect через Timer (не внутри onNewData — иначе stack overflow)
     Timer {
         id: pollDelay
         interval: 32
@@ -130,14 +137,7 @@ Item {
         }
     }
 
-    // One-shot runner для команд запуска/остановки
-    Plasma5Support.DataSource {
-        id: runner
-        engine: "executable"
-        interval: 0
-    }
-
     Component.onDestruction: {
-        _stopSystemd();
+        runner.connectedSources = ["bash -c 'systemctl --user stop " + unitName + " 2>/dev/null'"];
     }
 }
