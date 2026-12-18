@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Maxim Kuznetsov",
+                "Email": "me@kaminari.pro"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Audio visualizer on the desktop, powered by CAVA",
+        "Icon": "preferences-desktop-multimedia",
+        "Id": "intaria.desktop-audio-visualizer",
+        "License": "GPL-2.0-or-later",
+        "Name": "Audio Visualizer",
+        "Version": "0.1.0",
+        "Website": "https://github.com/Intaria/desktop-audio-visualizer"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
