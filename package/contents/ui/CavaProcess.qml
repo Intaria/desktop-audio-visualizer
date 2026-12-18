@@ -124,8 +124,16 @@ Item {
             }
 
             const parts = output.split(";");
+
+            // неполный кадр: CAVA пишет строку прямо сейчас, tail поймал
+            // обрезок — усечённый массив уронил бы все бары правее среза
+            if (parts.length < cava.barCount) {
+                pollDelay.restart();
+                return;
+            }
+
             const vals = [];
-            for (let i = 0; i < parts.length && i < cava.barCount; i++) {
+            for (let i = 0; i < cava.barCount; i++) {
                 vals.push(parseInt(parts[i], 10) || 0);
             }
 
