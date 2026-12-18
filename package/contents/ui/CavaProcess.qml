@@ -50,7 +50,6 @@ Item {
     }
 
     function stop() {
-        pollTimer.stop();
         reader.connectedSources = [];
         starter.connectedSources = ["bash -c 'pkill -f \"cava.*" + configPath + "\" 2>/dev/null; rm -f " + outputPath + "'"];
         starter.connectedSources = [];
@@ -83,35 +82,27 @@ Item {
         }
     }
 
-    // Читаем последнюю строку из output файла
-    Timer {
-        id: pollTimer
-        interval: 16 // ~60fps
-        repeat: true
-        onTriggered: {
-            reader.connectedSources = [];
-            reader.connectedSources = ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"];
-        }
-    }
-
-    // DataSource для запуска/остановки команд
+    // DataSource для запуска/остановки команд (one-shot)
     Plasma5Support.DataSource {
         id: starter
         engine: "executable"
         interval: 0
     }
 
-    // DataSource для чтения данных
+    // DataSource для чтения: interval=50, connect через binding
+    // НЕ disconnect/reconnect — подключён пока running=true
     Plasma5Support.DataSource {
         id: reader
         engine: "executable"
-        interval: 0
+        interval: 50 // каждые 50ms (~20fps достаточно для плавности)
+        connectedSources: cava.running
+            ? ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"]
+            : []
 
         onNewData: (sourceName, data) => {
             let output = (data["stdout"] || "").trim();
             if (output.length === 0) return;
 
-            // Берём последнюю строку
             const lines = output.split("\n");
             output = lines[lines.length - 1].trim();
 
