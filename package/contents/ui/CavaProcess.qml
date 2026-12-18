@@ -37,7 +37,7 @@ Item {
 
     function _stopSystemd() {
         runner.connectedSources = [];
-        runner.connectedSources = ["bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; rm -f " + outputPath + "'"];
+        runner.connectedSources = ["bash -c 'systemctl --user stop cava-visualizer* 2>/dev/null; pkill -f \"cava.*cava-config\" 2>/dev/null; rm -f " + outputPath + "'"];
     }
 
     function _writeConfig() {
