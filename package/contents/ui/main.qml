@@ -14,7 +14,7 @@ PlasmoidItem {
     id: root
 
     // Прозрачный фон — визуализатор без рамки
-    backgroundHints: PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     // === Данные от CAVA ===
     property var barValues: []
