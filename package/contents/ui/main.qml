@@ -276,6 +276,23 @@ PlasmoidItem {
         }
     }
 
+    // При изменении ширины (первичная инициализация) — пересоздаём CAVA
+    onWidthChanged: {
+        if (!Plasmoid.configuration.testMode && cavaProcess.running) {
+            cavaResizeDelay.restart();
+        }
+    }
+
+    Timer {
+        id: cavaResizeDelay
+        interval: 300
+        onTriggered: {
+            if (!Plasmoid.configuration.testMode && cavaProcess.running) {
+                cavaProcess.start();
+            }
+        }
+    }
+
     // Тестовая синусоида (для разработки без CAVA)
     Timer {
         id: testTimer
