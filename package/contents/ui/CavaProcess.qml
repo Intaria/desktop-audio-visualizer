@@ -8,7 +8,7 @@ import QtQuick
 
 import org.kde.plasma.plasma5support as Plasma5Support
 
-// CAVA через фоновый процесс + периодическое чтение из файла
+// CAVA через systemd-run (не умирает) + XMLHttpRequest для чтения
 Item {
     id: cava
 
@@ -19,91 +19,86 @@ Item {
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
+    readonly property string unitName: "cava-visualizer-" + barCount
 
-    // CAVA конфиг: pipewire input, ASCII output на stdout
-    function writeConfig() {
-        const config = "[general]\n"
-            + "framerate=60\n"
-            + "bars=" + barCount + "\n"
-            + "autosens=1\n\n"
-            + "[input]\n"
-            + "method=pipewire\n\n"
-            + "[output]\n"
-            + "method=raw\n"
-            + "raw_target=/dev/stdout\n"
-            + "data_format=ascii\n"
-            + "ascii_max_range=100\n"
-            + "channels=mono\n"
-            + "bit_format=8bit\n";
-
-        starter.connectedSources = [];
-        starter.connectedSources = ["bash -c 'cat > " + configPath + " << CAVAEOF\n"
-            + config + "CAVAEOF'"];
+    function _run(cmd) {
+        runner.connectedSources = [];
+        runner.connectedSources = [cmd];
     }
 
     function start() {
-        stop();
-        writeConfig();
-
-        // Небольшая задержка — конфиг должен записаться
+        _stopSystemd();
+        _writeConfig();
         startDelay.restart();
     }
 
     function stop() {
-        reader.connectedSources = [];
-        starter.connectedSources = ["bash -c 'pkill -f \"cava.*" + configPath + "\" 2>/dev/null; rm -f " + outputPath + "'"];
-        starter.connectedSources = [];
+        pollTimer.stop();
+        _stopSystemd();
         running = false;
         values = [];
     }
 
-    // Задержка перед запуском CAVA (после записи конфига)
+    function _stopSystemd() {
+        _run("bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; rm -f " + outputPath + "'");
+    }
+
+    function _writeConfig() {
+        const config = "[general]\nframerate=60\nbars=" + barCount
+            + "\nautosens=1\n\n[input]\nmethod=pipewire\n\n[output]\n"
+            + "method=raw\nraw_target=/dev/stdout\ndata_format=ascii\n"
+            + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";
+        _run("bash -c 'printf \"%s\" \"" + config.replace(/\n/g, "\\n")
+            + "\" > " + configPath + "'");
+    }
+
+    function _startCava() {
+        _run("bash -c 'systemd-run --user --unit=" + unitName
+            + " bash -c \"cava -p " + configPath + " > " + outputPath + " 2>/dev/null\"'");
+        running = true;
+        readDelay.restart();
+    }
+
+    // Задержка: конфиг записан → запускаем CAVA
     Timer {
         id: startDelay
         interval: 100
-        onTriggered: {
-            // Запускаем CAVA в фоне
-            starter.connectedSources = [];
-            starter.connectedSources = ["bash -c 'nohup cava -p " + cava.configPath
-                + " > " + cava.outputPath + " 2>/dev/null &'"];
-            running = true;
-
-            // Начинаем читать
-            cavaStartReadDelay.restart();
-        }
+        onTriggered: cava._startCava()
     }
 
-    // Ещё одна задержка — CAVA должен успеть начать писать
+    // Задержка: CAVA запущен → начинаем читать
     Timer {
-        id: cavaStartReadDelay
-        interval: 300
-        onTriggered: {
-            pollTimer.start();
-        }
+        id: readDelay
+        interval: 500
+        onTriggered: pollTimer.start()
     }
 
-    // DataSource для запуска/остановки команд (one-shot)
-    Plasma5Support.DataSource {
-        id: starter
-        engine: "executable"
-        interval: 0
+    // Чтение через XMLHttpRequest
+    Timer {
+        id: pollTimer
+        interval: 32
+        repeat: true
+        onTriggered: cava._readFile()
     }
 
-    // DataSource для чтения: interval=50, connect через binding
-    // НЕ disconnect/reconnect — подключён пока running=true
-    Plasma5Support.DataSource {
-        id: reader
-        engine: "executable"
-        interval: 50 // каждые 50ms (~20fps достаточно для плавности)
-        connectedSources: cava.running
-            ? ["bash -c 'tail -1 " + cava.outputPath + " 2>/dev/null'"]
-            : []
+    function _readFile() {
+        try {
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", "file://" + outputPath, false);
+            xhr.send();
 
-        onNewData: (sourceName, data) => {
-            let output = (data["stdout"] || "").trim();
+            let output = (xhr.responseText || "").trim();
             if (output.length === 0) return;
 
-            const lines = output.split("\n");
+            // Только последние 500 байт (файл растёт)
+            if (output.length > 500) {
+                output = output.substring(output.length - 500);
+                const lastNewline = output.lastIndexOf("\n");
+                if (lastNewline > 0) output = output.substring(lastNewline + 1);
+            }
+
+            const lines = output.split("\n").filter(l => l.trim().length > 0);
+            if (lines.length === 0) return;
             output = lines[lines.length - 1].trim();
 
             if (output.endsWith(";")) {
@@ -113,18 +108,27 @@ Item {
             const parts = output.split(";");
             const vals = [];
             let anyNonZero = false;
-            for (let i = 0; i < parts.length && i < cava.barCount; i++) {
+            for (let i = 0; i < parts.length && i < barCount; i++) {
                 const v = parseInt(parts[i], 10) || 0;
                 vals.push(v);
                 if (v > 0) anyNonZero = true;
             }
 
-            cava.values = vals;
-            cava.idle = !anyNonZero;
+            values = vals;
+            idle = !anyNonZero;
+        } catch (e) {
+            // file:// может быть недоступен
         }
     }
 
+    // One-shot command runner
+    Plasma5Support.DataSource {
+        id: runner
+        engine: "executable"
+        interval: 0
+    }
+
     Component.onDestruction: {
-        stop();
+        _stopSystemd();
     }
 }
