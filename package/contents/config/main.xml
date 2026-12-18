@@ -5,10 +5,6 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="barCount" type="Int">
-      <label>Number of bars</label>
-      <default>50</default>
-    </entry>
     <entry name="framerate" type="Int">
       <label>CAVA framerate</label>
       <default>60</default>
@@ -35,11 +31,11 @@
     </entry>
     <entry name="barColor" type="String">
       <label>Bar color</label>
-      <default>#afc6ff</default>
+      <default>#7aa2f7</default>
     </entry>
     <entry name="barColor2" type="String">
       <label>Secondary bar color for gradient</label>
-      <default>#bfc6dc</default>
+      <default>#bb9af7</default>
     </entry>
     <entry name="useGradient" type="Bool">
       <label>Use gradient between barColor and barColor2</label>
@@ -61,6 +57,14 @@
     <entry name="segmentLength" type="Int">
       <label>Block segment length for blocks style</label>
       <default>14</default>
+    </entry>
+    <entry name="barWidth" type="Int">
+      <label>Bar width in pixels</label>
+      <default>8</default>
+    </entry>
+    <entry name="barOpacity" type="Double">
+      <label>Bar opacity (0.1-1.0)</label>
+      <default>0.8</default>
     </entry>
   </group>
 </kcfg>

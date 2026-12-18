@@ -17,16 +17,17 @@ KCMUtils.SimpleKCM {
 
     signal configurationChanged
 
-    property alias cfg_barCount: barCountSpin.value
-        property alias cfg_barGap: barGapSpin.value
+    property alias cfg_barWidth: barWidthSpin.value
+    property alias cfg_barGap: barGapSpin.value
     property alias cfg_barCornerRadius: cornerRadiusSpin.value
+    property alias cfg_barOpacity: opacitySlider.value
     property alias cfg_fadeDuration: fadeDurationSpin.value
-    property alias cfg_mprisOnly: mprisOnlyBox.checked
-    property alias cfg_hideOnFullscreen: fullscreenBox.checked
     property alias cfg_useGradient: gradientBox.checked
-    property alias cfg_alignBottom: alignBottomBox.checked
     property string cfg_visualizerStyle: "line"
     property alias cfg_testMode: testModeBox.checked
+    property alias cfg_segmentLength: segmentLengthSpin.value
+    property string cfg_barColor: "#7aa2f7"
+    property string cfg_barColor2: "#bb9af7"
 
     onCfg_visualizerStyleChanged: {
         styleCombo.currentIndex = ["line", "mirror", "blocks"]
@@ -58,10 +59,10 @@ KCMUtils.SimpleKCM {
         }
 
         PlasmaComponents3.SpinBox {
-            id: barCountSpin
-            Kirigami.FormData.label: i18n("Количество баров:")
-            from: 8
-            to: 128
+            id: barWidthSpin
+            Kirigami.FormData.label: i18n("Толщина линии (px):")
+            from: 2
+            to: 32
             onValueModified: configPage.configurationChanged()
         }
 
@@ -75,9 +76,18 @@ KCMUtils.SimpleKCM {
 
         PlasmaComponents3.SpinBox {
             id: cornerRadiusSpin
-            Kirigami.FormData.label: i18n("Скругление углов (px):")
+            Kirigami.FormData.label: i18n("Скругление (px):")
             from: 0
             to: 16
+            onValueModified: configPage.configurationChanged()
+        }
+
+        PlasmaComponents3.SpinBox {
+            id: segmentLengthSpin
+            Kirigami.FormData.label: i18n("Длина сегмента (px):")
+            from: 4
+            to: 40
+            visible: configPage.cfg_visualizerStyle === "blocks"
             onValueModified: configPage.configurationChanged()
         }
 
@@ -86,10 +96,61 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Цвета")
         }
 
+        RowLayout {
+            Kirigami.FormData.label: i18n("Цвет:")
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.ColorButton {
+                id: colorPicker1
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
+                Layout.preferredHeight: Kirigami.Units.gridUnit
+                color: configPage.cfg_barColor
+                onColorChanged: {
+                    configPage.cfg_barColor = color.toString();
+                    configPage.configurationChanged();
+                }
+            }
+
+            PlasmaComponents3.Label {
+                text: "→"
+                opacity: 0.5
+            }
+
+            Kirigami.ColorButton {
+                id: colorPicker2
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
+                Layout.preferredHeight: Kirigami.Units.gridUnit
+                color: configPage.cfg_barColor2
+                onColorChanged: {
+                    configPage.cfg_barColor2 = color.toString();
+                    configPage.configurationChanged();
+                }
+            }
+        }
+
         PlasmaComponents3.CheckBox {
             id: gradientBox
             Kirigami.FormData.label: i18n("Градиент:")
             onToggled: configPage.configurationChanged()
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Прозрачность:")
+            spacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents3.Slider {
+                id: opacitySlider
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                from: 0.1
+                to: 1.0
+                stepSize: 0.05
+                onValueChanged: configPage.configurationChanged()
+            }
+
+            PlasmaComponents3.Label {
+                text: Math.round(opacitySlider.value * 100) + "%"
+                opacity: 0.7
+            }
         }
 
         Item {
@@ -104,24 +165,6 @@ KCMUtils.SimpleKCM {
             to: 2000
             stepSize: 50
             onValueModified: configPage.configurationChanged()
-        }
-
-        PlasmaComponents3.CheckBox {
-            id: mprisOnlyBox
-            Kirigami.FormData.label: i18n("Только при активном плеере:")
-            onToggled: configPage.configurationChanged()
-        }
-
-        PlasmaComponents3.CheckBox {
-            id: fullscreenBox
-            Kirigami.FormData.label: i18n("Скрывать в fullscreen:")
-            onToggled: configPage.configurationChanged()
-        }
-
-        PlasmaComponents3.CheckBox {
-            id: alignBottomBox
-            Kirigami.FormData.label: i18n("Выравнивание вниз:")
-            onToggled: configPage.configurationChanged()
         }
 
         Item {
