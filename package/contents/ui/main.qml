@@ -153,15 +153,18 @@ PlasmoidItem {
     property var randomHues: []
     onBarCountChanged: randomHues = Colors.buildHues(barCount)
 
-    // === Kwybars smoothing ===
+    // === Kwybars smoothing: быстрая атака, плавный спад ===
     property var smoothed: []
     function updateSmoothed() {
         const raw = barValues;
         const prev = smoothed;
-        const alpha = 0.35;
+        const attack = 0.6;
+        const release = 0.35;
         const result = [];
         for (let i = 0; i < raw.length; i++) {
-            let v = (prev[i] || 0) + ((raw[i] || 0) - (prev[i] || 0)) * alpha;
+            const p = prev[i] || 0;
+            const r = raw[i] || 0;
+            let v = p + (r - p) * (r > p ? attack : release);
             // мёртвая зона: экспоненциальное затухание не достигает нуля —
             // нижний сегмент блоков светился бы вечно
             if (v < 0.75) {

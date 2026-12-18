@@ -38,7 +38,7 @@ Item {
 
     function _doStart() {
         const config = "[general]\nframerate=60\nbars=" + barCount
-            + "\nautosens=1\n\n[smoothing]\nmonstercat=2.5\nnoise_reduction=30\n\n"
+            + "\nautosens=1\n\n[smoothing]\nnoise_reduction=30\n\n"
             + "[input]\nmethod=pipewire\n\n[output]\nmethod=raw\n"
             + "raw_target=/dev/stdout\ndata_format=ascii\n"
             + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";
