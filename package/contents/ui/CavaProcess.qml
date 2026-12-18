@@ -54,7 +54,7 @@ Item {
         repeat: true
         onTriggered: {
             reader.connectedSources = [];
-            reader.connectedSources = ["bash -c 'tail -c 200 " + cava.fifoPath + " 2>/dev/null || echo ""'"];
+            reader.connectedSources = ["bash -c 'tail -c 200 " + cava.fifoPath + " 2>/dev/null'"];
         }
     }
 
