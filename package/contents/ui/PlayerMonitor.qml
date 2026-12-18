@@ -6,84 +6,44 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-import org.kde.plasma.plasma5support as Plasma5Support
+import org.kde.plasma.private.mpris as Mpris
 
-// MPRIS-монитор (модель plasmusic):
-// 2 — есть играющий плеер (пробуждение)
-// 1 — плеер зарегистрирован, но не играет (пауза — виджет жив)
-// 0 — плееров нет (источник закрыт — виджет прячется)
+// MPRIS-монитор (модель plasmusic): событийный, без поллинга.
+// Mpris2Model из plasma-workspace подписан на DBus-сигналы
+// (NameOwnerChanged + PropertiesChanged) — строки обновляются мгновенно.
+// Строка 0 — мультиплексер (агрегатор активного плеера), 1..N — плееры.
 Item {
     id: player
 
     property bool playing: false
     property bool alive: false
 
-    readonly property string scriptPath: "/tmp/opencode/cava-mpris-check.sh"
+    // Mpris2SourceModel::ContainerRole — контейнер плеера в строке
+    readonly property int containerRole: Qt.UserRole + 1
 
-    Component.onCompleted: {
-        const script = "#!/bin/bash\n"
-            + "players=$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus "
-            + "org.freedesktop.DBus ListNames 2>/dev/null | tr -d '\"' | "
-            + "grep -o 'org.mpris.MediaPlayer2[a-zA-Z0-9.]*' | sort -u)\n"
-            + "if [ -z \"$players\" ]; then\n"
-            + "    echo 0\n"
-            + "    exit 0\n"
-            + "fi\n"
-            + "for n in $players; do\n"
-            + "    if busctl --user get-property \"$n\" /org/mpris/MediaPlayer2 "
-            + "org.mpris.MediaPlayer2.Player PlaybackStatus 2>/dev/null | grep -q Playing; then\n"
-            + "        echo 2\n"
-            + "        exit 0\n"
-            + "    fi\n"
-            + "done\n"
-            + "echo 1\n";
-        writer.connectedSources = ["bash -c 'echo " + Qt.btoa(script)
-            + " | base64 -d > " + scriptPath + "'"];
-        firstPoll.restart();
+    Mpris.Mpris2Model {
+        id: mprisModel
+        onRowsInserted: player._update()
+        onRowsRemoved: player._update()
+        onDataChanged: player._update()
+        Component.onCompleted: player._update()
     }
 
-    function _poll() {
-        poller.connectedSources = ["bash " + scriptPath];
-    }
-
-    // Первый опрос сразу после записи скрипта
-    Timer {
-        id: firstPoll
-        interval: 300
-        onTriggered: player._poll()
-    }
-
-    Plasma5Support.DataSource {
-        id: writer
-        engine: "executable"
-        interval: 0
-
-        onNewData: (sourceName, data) => writer.disconnectSource(sourceName)
-    }
-
-    Plasma5Support.DataSource {
-        id: poller
-        engine: "executable"
-        interval: 0
-
-        onNewData: (sourceName, data) => {
-            poller.disconnectSource(sourceName);
-            const out = (data["stdout"] || "").trim();
-            const wasPlaying = player.playing;
-            const wasAlive = player.alive;
-            player.playing = out === "2";
-            player.alive = out !== "0";
-            if (player.playing !== wasPlaying || player.alive !== wasAlive) {
-                console.log("CAVA: MPRIS playing=" + player.playing
-                    + " alive=" + player.alive);
+    function _update() {
+        const n = mprisModel.rowCount();
+        const newAlive = n > 1;
+        let anyPlaying = false;
+        for (let i = 1; i < n; i++) {
+            const c = mprisModel.data(mprisModel.index(i, 0), containerRole);
+            if (c && c.playbackStatus === Mpris.PlaybackStatus.Playing) {
+                anyPlaying = true;
+                break;
             }
-            pollDelay.restart();
         }
-    }
-
-    Timer {
-        id: pollDelay
-        interval: 2000
-        onTriggered: player._poll()
+        if (playing !== anyPlaying || alive !== newAlive) {
+            playing = anyPlaying;
+            alive = newAlive;
+            console.log("CAVA: MPRIS playing=" + playing + " alive=" + alive);
+        }
     }
 }
