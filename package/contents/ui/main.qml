@@ -47,13 +47,19 @@ PlasmoidItem {
     readonly property int barGap: Math.max(0, Plasmoid.configuration.barGap ?? 2)
     readonly property int barCount: Math.max(4,
         Math.floor(width / (barWidth + barGap)))
+
+    // Сдвиг спектра: пропускаем мёртвые суб-бас бары CAVA
+    // CAVA пишет N баров, первые ~9 всегда нулевые (20-50Гц)
+    // Этот сдвиг компенсируется — визуализатор показывает только живой диапазон
+    readonly property int spectrumOffset: 9
     readonly property real barOpacity: Math.max(0.1,
         Math.min(1.0, (Plasmoid.configuration.barOpacity ?? 0.8)))
 
     // === Kwybars smoothing ===
     property var smoothed: []
     function updateSmoothed() {
-        const raw = barValues;
+        // Сдвигаем: пропускаем spectrumOffset мёртвых баров
+        const raw = barValues.slice(spectrumOffset);
         const prev = smoothed;
         const alpha = 0.35;
         const result = [];
@@ -253,7 +259,8 @@ PlasmoidItem {
     // === Источник данных: CAVA или тестовая синусоида ===
     CavaProcess {
         id: cavaProcess
-        barCount: root.barCount
+        // CAVA пишет barCount + spectrumOffset (для сдвига спектра)
+        barCount: root.barCount + root.spectrumOffset
         running: false
 
         onValuesChanged: {
