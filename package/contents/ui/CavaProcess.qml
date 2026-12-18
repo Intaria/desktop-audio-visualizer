@@ -48,8 +48,8 @@ Item {
             + "\nautosens=1\n\n[input]\nmethod=pipewire\n\n[output]\n"
             + "method=raw\nraw_target=/dev/stdout\ndata_format=ascii\n"
             + "ascii_max_range=100\nchannels=mono\nbit_format=8bit\n";
-        _run("bash -c 'printf \"%s\" \"" + config.replace(/\n/g, "\\n")
-            + "\" > " + configPath + "'");
+        const encoded = Qt.btoa(config);
+        _run("bash -c 'echo " + encoded + " | base64 -d > " + configPath + "'");
     }
 
     function _startCava() {
