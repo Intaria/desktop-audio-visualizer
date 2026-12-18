@@ -5,6 +5,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import org.kde.kcmutils as KCMUtils
@@ -100,10 +101,8 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Цвет:")
             spacing: Kirigami.Units.smallSpacing
 
-            Kirigami.ColorButton {
+            ColorButton {
                 id: colorPicker1
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
-                Layout.preferredHeight: Kirigami.Units.gridUnit
                 color: configPage.cfg_barColor
                 onColorChanged: {
                     configPage.cfg_barColor = color.toString();
@@ -116,10 +115,8 @@ KCMUtils.SimpleKCM {
                 opacity: 0.5
             }
 
-            Kirigami.ColorButton {
+            ColorButton {
                 id: colorPicker2
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
-                Layout.preferredHeight: Kirigami.Units.gridUnit
                 color: configPage.cfg_barColor2
                 onColorChanged: {
                     configPage.cfg_barColor2 = color.toString();
@@ -140,7 +137,6 @@ KCMUtils.SimpleKCM {
 
             PlasmaComponents3.Slider {
                 id: opacitySlider
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 4
                 from: 0.1
                 to: 1.0
                 stepSize: 0.05
