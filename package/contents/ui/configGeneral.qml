@@ -26,6 +26,8 @@ KCMUtils.SimpleKCM {
     property alias cfg_release: releaseSlider.value
     property alias cfg_peakTarget: peakTargetSlider.value
     property alias cfg_noiseReduction: noiseReductionSlider.value
+    property alias cfg_offsetX: offsetXSpin.value
+    property alias cfg_offsetY: offsetYSpin.value
     property string cfg_visualizerStyle: "bars"
     property bool cfg_mirror: false
     property string cfg_mirrorDirection: "fromCenter"
@@ -282,6 +284,27 @@ KCMUtils.SimpleKCM {
                 text: Math.round(noiseReductionSlider.value)
                 opacity: 0.7
             }
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Положение")
+        }
+
+        PlasmaComponents3.SpinBox {
+            id: offsetXSpin
+            Kirigami.FormData.label: i18n("Сдвиг по X (px):")
+            from: -100
+            to: 100
+            onValueModified: configPage.configurationChanged()
+        }
+
+        PlasmaComponents3.SpinBox {
+            id: offsetYSpin
+            Kirigami.FormData.label: i18n("Сдвиг по Y (px):")
+            from: -100
+            to: 100
+            onValueModified: configPage.configurationChanged()
         }
 
         Item {

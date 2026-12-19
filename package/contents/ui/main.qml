@@ -119,10 +119,15 @@ PlasmoidItem {
     Loader {
         id: visualizer
         anchors.fill: parent
-        // контейнер резервирует 12px нижней маржи (snap-сетка folder-view):
-        // выходим в неё — бары визуально впритык к границе экрана
-        anchors.bottomMargin: -12
         visible: false
+
+        // сдвиг контента: положительный Y — вниз, X — вправо.
+        // Дефолт +12: контейнер резервирует 12px нижней маржи (snap-сетка
+        // folder-view), сдвиг выводит бары вплотную к границе экрана
+        transform: Translate {
+            x: root.offsetX
+            y: root.offsetY
+        }
 
         sourceComponent: root.visualizerStyle === "blocks"
             ? blocksComponent : barsComponent
@@ -147,6 +152,12 @@ PlasmoidItem {
     readonly property bool mirror: (Plasmoid.configuration.mirror ?? false) || styleRaw === "mirror"
     readonly property bool mirrorEnabled: mirror
     readonly property string mirrorDirection: Plasmoid.configuration.mirrorDirection || "fromCenter"
+
+    // === Положение контента (сдвиг контента внутри бокса) ===
+    readonly property int offsetX: Math.max(-100,
+        Math.min(100, Plasmoid.configuration.offsetX ?? 0))
+    readonly property int offsetY: Math.max(-100,
+        Math.min(100, Plasmoid.configuration.offsetY ?? 12))
 
     // === Цвета ===
     readonly property string colorMode: Plasmoid.configuration.colorMode || "gradient"
@@ -189,7 +200,7 @@ PlasmoidItem {
 
     // === Kwybars smoothing: быстрая атака, плавный спад ===
     readonly property real attackAlpha: Math.max(0.1,
-        Math.min(0.95, Plasmoid.configuration.attack ?? 0.65))
+        Math.min(0.95, Plasmoid.configuration.attack ?? 0.75))
     readonly property real releaseAlpha: Math.max(0.05,
         Math.min(0.9, Plasmoid.configuration.release ?? 0.35))
 
