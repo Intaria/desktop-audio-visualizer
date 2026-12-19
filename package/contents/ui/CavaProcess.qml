@@ -18,6 +18,8 @@ Item {
     property bool fastPoll: false
     // temporal-сглаживание CAVA (0-100), применяется при старте
     property int noiseReduction: 30
+    // метка времени последних данных (watchdog сенсора)
+    property real lastDataMs: 0
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
@@ -51,17 +53,19 @@ Item {
         const encoded = Qt.btoa(config);
 
         // Одна команда: стоп старого юнита (синхронно) → конфиг → старт CAVA
-        // BindsTo: CAVA умирает вместе с plasmashell — нет сирот при краше
-        // Append (>>): после truncate O_APPEND пишет с нуля — файл ограничен
+        // PartOf: CAVA останавливается вместе с юнитом шелла (нет сирот),
+        // но не требует его активности — сессия может жить вне systemd
+        // (plasmashell --replace), BindsTo в такой сессии убивал CAVA мгновенно
         const cmd = "bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; "
             + "echo " + encoded + " | base64 -d > " + configPath + "; "
             + "rm -f " + outputPath + "; "
             + "systemd-run --user --unit=" + unitName
-            + " --property=BindsTo=plasma-plasmashell.service bash -c \"cava -p "
+            + " --property=PartOf=plasma-plasmashell.service bash -c \"cava -p "
             + configPath + " >> " + outputPath + " 2>/dev/null\"'";
         runner.connectedSources = [cmd];
 
         running = true;
+        lastDataMs = Date.now();
         startReaderDelay.restart();
     }
 
@@ -144,6 +148,7 @@ Item {
             }
 
             cava.values = vals;
+            cava.lastDataMs = Date.now();
 
             pollDelay.restart();
         }
@@ -157,6 +162,22 @@ Item {
         onTriggered: {
             if (cava.running) {
                 reader.connectSource(cava._readerCmd());
+            }
+        }
+    }
+
+    // Watchdog: сенсор всегда пишет кадры (60fps, даже тишину).
+    // Нет данных 3с при running — сенсор убит снаружи (рестарт сессии,
+    // потерянная гонка) — перезапускаем, дебаунс схлопывает всплески
+    Timer {
+        id: watchdog
+        interval: 3000
+        repeat: true
+        running: cava.running
+        onTriggered: {
+            if (Date.now() - cava.lastDataMs > 3000) {
+                console.log("CAVA: sensor stalled, restarting");
+                cava.start();
             }
         }
     }
