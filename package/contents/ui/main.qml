@@ -119,6 +119,9 @@ PlasmoidItem {
     Loader {
         id: visualizer
         anchors.fill: parent
+        // контейнер резервирует 12px нижней маржи (snap-сетка folder-view):
+        // выходим в неё — бары визуально впритык к границе экрана
+        anchors.bottomMargin: -12
         visible: false
 
         sourceComponent: root.visualizerStyle === "blocks"
@@ -186,7 +189,7 @@ PlasmoidItem {
 
     // === Kwybars smoothing: быстрая атака, плавный спад ===
     readonly property real attackAlpha: Math.max(0.1,
-        Math.min(0.95, Plasmoid.configuration.attack ?? 0.6))
+        Math.min(0.95, Plasmoid.configuration.attack ?? 0.65))
     readonly property real releaseAlpha: Math.max(0.05,
         Math.min(0.9, Plasmoid.configuration.release ?? 0.35))
 

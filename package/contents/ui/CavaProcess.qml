@@ -18,6 +18,28 @@ Item {
     property bool fastPoll: false
     // temporal-сглаживание CAVA (0-100), применяется при старте
     property int noiseReduction: 30
+    onFastPollChanged: console.log('CAVA: fastPoll=' + fastPoll)
+
+    // телеметрия реального интервала чтения (диагностика темпа)
+    property real lastReadMs: 0
+    property real readIntervalSum: 0
+    property int readCount: 0
+
+    function _noteRead() {
+        const now = Date.now();
+        if (lastReadMs > 0) {
+            readIntervalSum += now - lastReadMs;
+            readCount++;
+            if (readCount >= 100) {
+                console.log("CAVA: avg read interval="
+                    + Math.round(readIntervalSum / readCount) + "ms (fastPoll=" + fastPoll + ")");
+                readIntervalSum = 0;
+                readCount = 0;
+            }
+        }
+        lastReadMs = now;
+    }
+
     // метка времени последней записи в файл (mtime, watchdog сенсора):
     // строки могут быть стейлыми при внешнем килле юнита — живость
     // определяется свежестью самого файла
@@ -73,12 +95,12 @@ Item {
         startReaderDelay.restart();
     }
 
-    // Чтение: последняя строка + mtime файла (живость сенсора) + ротация
+    // Чтение: последняя строка + mtime файла (живость сенсора).
+    // Ротация вынесена в отдельный медленный цикл — команда поллинга
+    // обязана быть лёгкой: она в горячем пути бита
     function _readerCmd() {
         return "bash -c 'tail -1 " + outputPath + " 2>/dev/null; "
-            + "echo T$(stat -c %Y " + outputPath + " 2>/dev/null || echo 0); "
-            + "[ $(stat -c %s " + outputPath + " 2>/dev/null || echo 0) -le 524288 ] "
-            + "|| truncate -s 0 " + outputPath + "'";
+            + "echo T$(stat -c %Y " + outputPath + " 2>/dev/null || echo 0)'";
     }
 
     // Debounce: ждём всплеска start()-вызовов (resize + initial overlap)
@@ -120,6 +142,7 @@ Item {
 
         onNewData: (sourceName, data) => {
             reader.disconnectSource(sourceName);
+            cava._noteRead();
 
             let output = (data["stdout"] || "").trim();
             if (output.length === 0) {
@@ -174,14 +197,36 @@ Item {
     }
 
     // Reconnect через Timer (не внутри onNewData — иначе stack overflow).
-    // Адаптивно: рендер активен — 32мс, иначе — 200мс
+    // Адаптивно: рендер активен — 20мс, иначе — 200мс.
+    // Горячий путь бита: цикл = интервал + спавн команды (~12мс) ≈ 32мс
     Timer {
         id: pollDelay
-        interval: cava.fastPoll ? 32 : 200
+        interval: cava.fastPoll ? 20 : 200
         onTriggered: {
             if (cava.running) {
                 reader.connectSource(cava._readerCmd());
             }
+        }
+    }
+
+    // Ротация файла вывода (лимит ОЗУ) — вне горячего пути
+    Plasma5Support.DataSource {
+        id: rotator
+        engine: "executable"
+        interval: 0
+
+        onNewData: (sourceName, data) => rotator.disconnectSource(sourceName)
+    }
+
+    Timer {
+        id: rotatorDelay
+        interval: 2000
+        repeat: true
+        running: cava.running
+        onTriggered: {
+            rotator.connectedSources = ["bash -c '[ $(stat -c %s "
+                + cava.outputPath + " 2>/dev/null || echo 0) -le 524288 ] "
+                + "|| truncate -s 0 " + cava.outputPath + "'"];
         }
     }
 
