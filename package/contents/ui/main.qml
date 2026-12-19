@@ -146,10 +146,10 @@ PlasmoidItem {
     readonly property real barOpacity: Math.max(0.1,
         Math.min(1.0, (Plasmoid.configuration.barOpacity ?? 0.8)))
 
-    // === Стиль и зеркалирование (legacy: "mirror"/"line"/"wave" → бары) ===
-    readonly property string styleRaw: Plasmoid.configuration.visualizerStyle || "bars"
-    readonly property string visualizerStyle: styleRaw === "blocks" ? "blocks" : "bars"
-    readonly property bool mirror: (Plasmoid.configuration.mirror ?? false) || styleRaw === "mirror"
+    // === Стиль и зеркалирование ===
+    readonly property string visualizerStyle: Plasmoid.configuration.visualizerStyle === "blocks"
+        ? "blocks" : "bars"
+    readonly property bool mirror: Plasmoid.configuration.mirror ?? false
     readonly property bool mirrorEnabled: mirror
     readonly property string mirrorDirection: Plasmoid.configuration.mirrorDirection || "fromCenter"
 
