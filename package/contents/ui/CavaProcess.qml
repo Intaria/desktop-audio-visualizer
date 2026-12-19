@@ -18,8 +18,12 @@ Item {
     property bool fastPoll: false
     // temporal-сглаживание CAVA (0-100), применяется при старте
     property int noiseReduction: 30
-    // метка времени последних данных (watchdog сенсора)
-    property real lastDataMs: 0
+    // метка времени последней записи в файл (mtime, watchdog сенсора):
+    // строки могут быть стейлыми при внешнем килле юнита — живость
+    // определяется свежестью самого файла
+    property real lastAliveMs: 0
+    // счётчик неудачных пробуждений (бэкофф watchdog)
+    property int watchdogFails: 0
 
     readonly property string configPath: "/tmp/opencode/cava-config"
     readonly property string outputPath: "/tmp/opencode/cava-output"
@@ -65,13 +69,14 @@ Item {
         runner.connectedSources = [cmd];
 
         running = true;
-        lastDataMs = Date.now();
+        lastAliveMs = Date.now();
         startReaderDelay.restart();
     }
 
-    // Чтение: последняя строка + ротация файла при превышении лимита
+    // Чтение: последняя строка + mtime файла (живость сенсора) + ротация
     function _readerCmd() {
         return "bash -c 'tail -1 " + outputPath + " 2>/dev/null; "
+            + "echo T$(stat -c %Y " + outputPath + " 2>/dev/null || echo 0); "
             + "[ $(stat -c %s " + outputPath + " 2>/dev/null || echo 0) -le 524288 ] "
             + "|| truncate -s 0 " + outputPath + "'";
     }
@@ -122,12 +127,27 @@ Item {
                 return;
             }
 
-            const lines = output.split("\n").filter(l => l.trim().length > 0);
+            const lines = output.split("\n").map(l => l.trim()).filter(l => l.length > 0);
             if (lines.length === 0) {
                 pollDelay.restart();
                 return;
             }
-            output = lines[lines.length - 1].trim();
+
+            // хвостовая строка T<mtime> — живость файла (обновляется каждой
+            // записью CAVA, 60fps даже в тишине)
+            if (lines[lines.length - 1].startsWith("T")) {
+                const mtime = parseInt(lines[lines.length - 1].substring(1), 10) || 0;
+                if (mtime > 0) {
+                    cava.lastAliveMs = mtime * 1000;
+                }
+                lines.pop();
+            }
+
+            if (lines.length === 0) {
+                pollDelay.restart();
+                return;
+            }
+            output = lines[0];
 
             if (output.endsWith(";")) {
                 output = output.slice(0, -1);
@@ -148,7 +168,6 @@ Item {
             }
 
             cava.values = vals;
-            cava.lastDataMs = Date.now();
 
             pollDelay.restart();
         }
@@ -166,18 +185,28 @@ Item {
         }
     }
 
-    // Watchdog: сенсор всегда пишет кадры (60fps, даже тишину).
-    // Нет данных 3с при running — сенсор убит снаружи (рестарт сессии,
-    // потерянная гонка) — перезапускаем, дебаунс схлопывает всплески
+    // Watchdog: CAVA пишет кадры в файл всегда (60fps, даже тишину).
+    // Файл не обновляется 3с при running — сенсор убит снаружи (рестарт
+    // сессии, внешний килл, потерянная гонка) — перезапускаем. Бэкофф:
+    // первые 5 попыток быстро (транзиентные блипы), дальше раз в минуту —
+    // при персистентном отказе фоновая нагрузка ~0. Живой кадр сбрасывает
+    // счётчик и возвращает быстрые проверки
     Timer {
         id: watchdog
         interval: 3000
         repeat: true
         running: cava.running
         onTriggered: {
-            if (Date.now() - cava.lastDataMs > 3000) {
-                console.log("CAVA: sensor stalled, restarting");
+            if (Date.now() - cava.lastAliveMs > 3000) {
+                cava.watchdogFails++;
+                watchdog.interval = Math.min(3000 * Math.pow(2, cava.watchdogFails - 1), 60000);
+                console.log("CAVA: sensor stalled, restart #" + cava.watchdogFails
+                    + " (next in " + watchdog.interval + "ms)");
                 cava.start();
+                watchdog.restart();
+            } else if (cava.watchdogFails > 0) {
+                cava.watchdogFails = 0;
+                watchdog.interval = 3000;
             }
         }
     }
