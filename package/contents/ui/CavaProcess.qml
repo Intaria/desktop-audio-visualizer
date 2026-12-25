@@ -47,8 +47,9 @@ Item {
     // счётчик неудачных пробуждений (бэкофф watchdog)
     property int watchdogFails: 0
 
-    readonly property string configPath: "/tmp/opencode/cava-config"
-    readonly property string outputPath: "/tmp/opencode/cava-output"
+    readonly property string runDir: "/tmp/desktop-audio-visualizer"
+    readonly property string configPath: runDir + "/cava-config"
+    readonly property string outputPath: runDir + "/cava-output"
     readonly property string unitName: "cava-visualizer"
 
     // Debounce: серия вызовов start() схлопывается в один запуск
@@ -83,6 +84,8 @@ Item {
         // но не требует его активности — сессия может жить вне systemd
         // (plasmashell --replace), BindsTo в такой сессии убивал CAVA мгновенно
         const cmd = "bash -c 'systemctl --user stop " + unitName + " 2>/dev/null; "
+            + "systemctl --user reset-failed " + unitName + " 2>/dev/null; "
+            + "mkdir -p " + runDir + "; "
             + "echo " + encoded + " | base64 -d > " + configPath + "; "
             + "rm -f " + outputPath + "; "
             + "systemd-run --user --unit=" + unitName

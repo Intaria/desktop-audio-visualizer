@@ -118,15 +118,20 @@ PlasmoidItem {
 
     Loader {
         id: visualizer
-        anchors.fill: parent
+        width: root.screenGeometry.width
+        height: root.height
         visible: false
 
         // сдвиг контента: положительный Y — вниз, X — вправо.
-        // Дефолт +12: контейнер резервирует 12px нижней маржи (snap-сетка
-        // folder-view), сдвиг выводит бары вплотную к границе экрана
+        // anchorY прижимает бары к нижней границе экрана, куда бы
+        // containment ни поставил item (snap-сетка folder-view,
+        // strut-ы панелей, репозиция при изменениях) — ручной
+        // offsetY остаётся точной подстройкой от «впритык».
+        // -availX компенсирует регион контейнера без панелей: бары идут
+        // от края экрана независимо от панелей
         transform: Translate {
-            x: root.offsetX
-            y: root.offsetY
+            x: root.offsetX - root.availX
+            y: root.anchorY + root.offsetY
         }
 
         sourceComponent: root.visualizerStyle === "blocks"
@@ -137,7 +142,7 @@ PlasmoidItem {
     readonly property int barWidth: Math.max(2, Plasmoid.configuration.barWidth || 8)
     readonly property int barGap: Math.max(0, Plasmoid.configuration.barGap ?? 2)
     readonly property int barCount: Math.max(4,
-        Math.floor(width / (barWidth + barGap)))
+        Math.floor(root.screenGeometry.width / (barWidth + barGap)))
 
     // Сдвиг спектра: суб-бас (20-60Гц) не имеет контента в музыке —
     // CAVA считает barCount + offset баров, QML пропускает мёртвую зону
@@ -157,7 +162,12 @@ PlasmoidItem {
     readonly property int offsetX: Math.max(-100,
         Math.min(100, Plasmoid.configuration.offsetX ?? 0))
     readonly property int offsetY: Math.max(-100,
-        Math.min(100, Plasmoid.configuration.offsetY ?? 12))
+        Math.min(100, Plasmoid.configuration.offsetY ?? 0))
+    // левый отступ региона контейнера от края экрана (ширина левой панели)
+    readonly property int availX: Plasmoid.containment?.availableScreenRect?.x ?? 0
+    // авто-якорь низа: сколько контенту не хватает до нижней границы экрана
+    readonly property int anchorY: Math.round(
+        root.screenGeometry.height - (root.Kirigami.ScenePosition.y + root.height))
 
     // === Цвета ===
     readonly property string colorMode: Plasmoid.configuration.colorMode || "gradient"

@@ -301,7 +301,7 @@ KCMUtils.SimpleKCM {
 
         PlasmaComponents3.SpinBox {
             id: offsetYSpin
-            Kirigami.FormData.label: i18n("Сдвиг по Y (px):")
+            Kirigami.FormData.label: i18n("Сдвиг по Y от нижнего края (px):")
             from: -100
             to: 100
             onValueModified: configPage.configurationChanged()
